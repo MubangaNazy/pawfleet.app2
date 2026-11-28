@@ -12,6 +12,7 @@
 // which we check below so this endpoint can't be triggered by anyone else hitting the URL.
 
 import { randomUUID } from 'crypto';
+import { sendPush } from '../_lib/push.js';
 
 const clean = v => String(v || '').split('').filter(c => c.charCodeAt(0) !== 0xFEFF).join('').trim();
 const GROOMING_RE = /^(HOME_|VET_)?GROOMING:/;
@@ -57,12 +58,7 @@ export default async function handler(req, res) {
         method: 'POST', headers: { Prefer: 'return=minimal' },
         body: JSON.stringify({ id: randomUUID(), user_id: userId, type, title, body, data: data || null, read: false }),
       }).catch(err => summary.errors.push(`notify insert ${type}: ${err.message}`));
-      if (user.fcm_token) {
-        fetch(`https://${req.headers.host}/api/send-notification`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token: user.fcm_token, title, body, data: data || {} }),
-        }).catch(() => {});
-      }
+      if (user.fcm_token) await sendPush(user.fcm_token, title, body, data || {});
     };
 
     // Which walk/user ids has a given reminder type already gone out for, since `sinceIso`?

@@ -7,6 +7,7 @@ import {
   ArrowLeft, Calendar, Clock, DollarSign, User, Phone,
   CheckCircle2, XCircle, Play, Navigation, Scissors, Star, AlertCircle, MapPin, MessageCircle
 } from 'lucide-react';
+import { walkDogNames } from '../../lib/multiDog';
 import { useApp } from '../../context/AppContext';
 import { supabase } from '../../lib/supabase';
 import { addDeclinedWalk } from '../../components/ui/WalkRequestPopup';
@@ -199,7 +200,7 @@ export default function WalkerWalkDetail() {
             }
           </div>
           <div>
-            <h2 className="text-xl font-extrabold text-ink">{dog?.name || 'Unknown Dog'}</h2>
+            <h2 className="text-xl font-extrabold text-ink">{walk ? walkDogNames(walk, data.dogs, 'Unknown Dog') : 'Unknown Dog'}</h2>
             {dog?.breed && <p className="text-sm text-ink-muted">{dog.breed}</p>}
             {dog?.age && <p className="text-xs text-ink-muted mt-0.5">{dog.age} year{dog.age !== 1 ? 's' : ''} old</p>}
           </div>

@@ -1,7 +1,10 @@
 import { Link } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
-import { format, isToday } from 'date-fns';
-import { CheckCircle, Clock, ArrowRight, Flame, TrendingUp, ChevronRight, Users } from 'lucide-react';
+import { format, isToday, formatDistanceToNowStrict } from 'date-fns';
+import {
+  ArrowRight, Flame, ChevronRight, MapPin, CalendarDays, Wallet, BookOpen, MessageCircle, ListChecks,
+  Scissors, Footprints, GraduationCap, Trophy, Clock, Navigation, Users, ShoppingBag,
+} from 'lucide-react';
 import ApplyServiceSheet from '../../components/apply/ApplyServiceSheet';
 import SubscriptionBanner from '../../components/ui/SubscriptionBanner';
 import { useApp } from '../../context/AppContext';
@@ -12,32 +15,31 @@ import WalkRequestPopup, { getDeclinedWalks, addDeclinedWalk } from '../../compo
 import { WalkingDogIllustration } from '../../components/ui/Illustrations';
 import GoOnlineCard from '../../components/walker/GoOnlineCard';
 import { useDirectInbox } from '../../lib/directMessages';
-import { canWalkerTakeOpenJob } from '../../lib/jobs';
+import { canWalkerTakeOpenJob, sortByDistance } from '../../lib/jobs';
 import { useWalkerOnline } from '../../lib/liveTracking';
 import { useWalkerRefPos } from '../../hooks/useWalkerRefPos';
-import { sortByDistance } from '../../lib/jobs';
 import { formatKm } from '../../lib/geo';
-import { MapPin } from 'lucide-react';
+import { walkDogIds, walkDogNames } from '../../lib/multiDog';
+import type { Walk } from '../../types';
 
-const WALK_SLIDES = [
-  'https://images.unsplash.com/photo-1587300003388-59208cc962cb?w=1200&q=85',
-  'https://images.unsplash.com/photo-1548199973-03cce0bbc87b?w=1200&q=85',
-  'https://images.unsplash.com/photo-1601758228041-f3b2795255f1?w=1200&q=85',
-];
+const DARK = '#1B4332';
+const MID = '#2B8A50';
 
 export default function WalkerDashboard() {
-  const { data, currentUser, getWalkerStats, loading, sendNotification, applyForService } = useApp();
+  const { data, currentUser, getWalkerStats, loading, applyForService } = useApp();
   const { unreadTotal: unreadMessages } = useDirectInbox(currentUser?.id);
   const { online } = useWalkerOnline();
-  const { pos: refPos, source: refSource } = useWalkerRefPos();
+  const { pos: refPos } = useWalkerRefPos();
 
   const [popupWalkId, setPopupWalkId] = useState<string | null>(null);
   const [showTrainerModal, setShowTrainerModal] = useState(false);
+  const [scheduleTab, setScheduleTab] = useState<'today' | 'upcoming'>('today');
   const shownPopupsRef = React.useRef<Set<string>>(new Set());
   const [declinedIds, setDeclinedIds] = React.useState<Set<string>>(
     () => currentUser ? getDeclinedWalks(currentUser.id) : new Set()
   );
 
+  // New booking for me (or, while online, a new open job nearby): show the request popup once.
   useEffect(() => {
     if (!currentUser || currentUser.role !== 'walker') return;
     const myUnread = data.notifications.filter(
@@ -63,13 +65,16 @@ export default function WalkerDashboard() {
   const completedToday = myWalks.filter(w => w.status === 'completed' && w.endTime && isToday(new Date(w.endTime)));
   const activeWalk = myWalks.find(w => w.status === 'active');
 
-  const totalEarned  = myPayments.reduce((s, p) => s + p.amount, 0);
+  const totalEarned   = myPayments.reduce((s, p) => s + p.amount, 0);
+  const paidOut       = myPayments.filter(p => p.status === 'paid').reduce((s, p) => s + p.amount, 0);
   const unpaidBalance = myPayments.filter(p => p.status === 'unpaid').reduce((s, p) => s + p.amount, 0);
+  const earnedToday   = completedToday.reduce((s, w) => s + (w.walkerEarning || 0), 0);
 
   const upcomingWalks = myWalks
     .filter(w => w.status === 'assigned' || w.status === 'pending')
     .sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime())
     .slice(0, 5);
+  const nextUp = !activeWalk ? upcomingWalks.find(w => w.status === 'assigned') : undefined;
 
   const openJobs = data.walks
     .filter(w => w.status === 'pending' && !w.walkerId && !declinedIds.has(w.id) && canWalkerTakeOpenJob(w, currentUser));
@@ -84,7 +89,7 @@ export default function WalkerDashboard() {
     setPopupWalkId(null);
   };
 
-  // Check if walker has already applied to be a trainer
+  // Each extra service is applied for separately and approved by an admin.
   const trainerStatus = currentUser?.approvals?.training ?? (currentUser?.pricing as any)?.trainerStatus as string | undefined;
   const walkingStatus = currentUser?.approvals?.walking;
   const groomingStatus = currentUser?.approvals?.grooming;
@@ -101,16 +106,9 @@ export default function WalkerDashboard() {
   };
 
   const gamStats = getWalkerStats(currentUser?.id || '');
-
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const firstName = currentUser?.name.split(' ')[0] || '';
-
-  const [imgSlide, setImgSlide] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setImgSlide(s => (s + 1) % WALK_SLIDES.length), 4200);
-    return () => clearInterval(id);
-  }, []);
 
   const getLevel = (pts: number) => {
     if (pts >= 1000) return { name: 'Expert',       next: null,  progress: 100 };
@@ -122,434 +120,301 @@ export default function WalkerDashboard() {
 
   if (loading) return <SkeletonWalkerDashboard />;
 
+  const ownerName = (w: Walk) => data.users.find(u => u.id === w.ownerId)?.name || 'Owner';
+  const dogPhoto = (w: Walk) => data.dogs.find(d => d.id === w.dogId)?.imageUrl;
+  const extraDogs = (w: Walk) => walkDogIds(w).length - 1;
+
+  const quick = [
+    { to: '/walker/walks',    icon: ListChecks,    label: 'Jobs',     badge: availableWalks.length, tone: 'amber' as const },
+    { to: '/walker/schedule', icon: CalendarDays,  label: 'Schedule', badge: 0, tone: 'amber' as const },
+    { to: '/walker/earnings', icon: Wallet,        label: 'Earnings', badge: 0, tone: 'amber' as const },
+    { to: '/walker/chats',    icon: MessageCircle, label: 'Chat',     badge: unreadMessages, tone: 'red' as const },
+    { to: '/walker/guide',    icon: BookOpen,      label: 'Guide',    badge: 0, tone: 'amber' as const },
+  ];
+
+  const growth: { key: string; icon: React.ElementType; title: string; body: string; action: string; onClick?: () => void; pending?: boolean }[] = [];
+  if (walkingStatus === 'approved' && !groomingStatus) growth.push({ key: 'groom', icon: Scissors, title: 'Also offer grooming', body: 'Take grooming bookings too. An admin reviews it first.', action: applyingFor === 'grooming' ? 'Sending…' : 'Apply', onClick: () => applyExtra('grooming') });
+  if (groomingStatus === 'approved' && !walkingStatus) growth.push({ key: 'walk', icon: Footprints, title: 'Also offer dog walks', body: 'Take walking jobs too. An admin reviews it first.', action: applyingFor === 'walking' ? 'Sending…' : 'Apply', onClick: () => applyExtra('walking') });
+  if (trainerStatus !== 'approved' && !groomingOnly) growth.push(trainerStatus === 'applied'
+    ? { key: 'train', icon: GraduationCap, title: 'Trainer application pending', body: "Under review. We'll notify you.", action: '', pending: true }
+    : { key: 'train', icon: GraduationCap, title: 'Become a dog trainer', body: 'Earn more by offering training sessions.', action: 'Apply', onClick: () => setShowTrainerModal(true) });
+  const reviewing = (groomingStatus === 'applied' || (walkingStatus === 'applied' && groomingStatus === 'approved')) && walkingStatus !== undefined;
+
+  const schedule = scheduleTab === 'today' ? todayWalks : upcomingWalks;
+
   return (
-    <div className="max-w-2xl mx-auto pb-24">
+    <div className="max-w-2xl mx-auto pb-24" style={{ background: '#F4F7F5' }}>
       {currentUser && <Onboarding userId={currentUser.id} role="walker" />}
       <SubscriptionBanner />
-      {/* Hero */}
-      <div className="relative overflow-hidden px-5 pt-8 pb-0 mb-5"
-        style={{ background: 'linear-gradient(135deg, #1B4332 0%, #2B8A50 60%, #52B788 100%)' }}>
-        <div className="relative z-10">
-          <div className="flex items-start justify-between gap-4">
-            <div className="text-white">
-              <p className="text-white/70 text-sm mb-1">{format(new Date(), 'EEEE, MMMM d')}</p>
-              <h1 className="mt-0.5 flex items-center gap-2 flex-wrap">
-                <span
-                  className="text-[28px] font-black italic tracking-tight"
-                  style={{
-                    background: 'linear-gradient(135deg, #A7F3D0 0%, #ffffff 50%, #52B788 100%)',
-                    WebkitBackgroundClip: 'text',
-                    WebkitTextFillColor: 'transparent',
-                    animation: 'fadeSlideIn 0.6s ease both',
-                  }}
-                >
-                  {greeting}, {firstName}
+
+      {/* ── Header ── */}
+      <div className="relative overflow-hidden px-5 pt-6 pb-16 rounded-b-[32px]"
+        style={{ background: `linear-gradient(150deg, #0E2A1C 0%, ${DARK} 55%, ${MID} 130%)` }}>
+        <div className="absolute -right-16 -top-16 w-56 h-56 rounded-full opacity-25" style={{ background: 'radial-gradient(circle, #52B788, transparent 70%)' }} />
+        <div className="relative flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-white/60 text-xs font-semibold uppercase tracking-wider">{format(new Date(), 'EEEE, d MMMM')}</p>
+            <h1 className="text-white text-[26px] font-extrabold tracking-tight mt-1 truncate">{greeting}, {firstName}</h1>
+            <div className="flex items-center gap-2 mt-2 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold"
+                style={online ? { background: 'rgba(74,222,128,0.18)', color: '#86EFAC' } : { background: 'rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.75)' }}>
+                <span className={`w-1.5 h-1.5 rounded-full ${online ? 'bg-green-400 animate-pulse' : 'bg-white/50'}`} />
+                {online ? 'Online · owners can find you' : 'Offline'}
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/12 text-white/85" style={{ background: 'rgba(255,255,255,0.12)' }}>
+                <Trophy className="w-3 h-3 text-amber-300" /> {level.name}
+              </span>
+              {gamStats.streak > 0 && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold text-white" style={{ background: 'rgba(245,158,11,0.25)' }}>
+                  <Flame className="w-3 h-3 text-amber-300" /> {gamStats.streak}-day streak
                 </span>
-                <span className="text-[28px]" style={{ animation: 'pawBounce 1.2s ease 0.5s both' }}>🐾</span>
-              </h1>
-              <style>{`
-                @keyframes fadeSlideIn {
-                  from { opacity: 0; transform: translateY(8px); }
-                  to   { opacity: 1; transform: translateY(0); }
-                }
-                @keyframes pawBounce {
-                  0%   { opacity: 0; transform: scale(0.4) rotate(-20deg); }
-                  60%  { transform: scale(1.25) rotate(8deg); }
-                  80%  { transform: scale(0.92) rotate(-4deg); }
-                  100% { opacity: 1; transform: scale(1) rotate(0deg); }
-                }
-              `}</style>
-              <p className="text-white/70 text-sm mt-1 font-medium">Here's your day</p>
+              )}
             </div>
-            {gamStats.streak > 0 && (
-              <div className="flex items-center gap-1.5 bg-white/20 backdrop-blur rounded-2xl px-3 py-2 shrink-0">
-                <Flame className="w-4 h-4 text-amber-300" />
-                <span className="text-sm font-bold text-white">{gamStats.streak}d</span>
-              </div>
-            )}
-          </div>
-
-          {/* Stats row */}
-          <div className="grid grid-cols-3 gap-2 mt-5 pb-6">
-            {[
-              { label: 'Today',   value: completedToday.length, sub: `${todayWalks.length} left` },
-              { label: 'Earned',  value: `K${totalEarned}`,     sub: 'All time' },
-              { label: 'Pending', value: `K${unpaidBalance}`,   sub: 'Owed' },
-            ].map(s => (
-              <div key={s.label} className="bg-white/15 backdrop-blur rounded-2xl px-3 py-3 text-center">
-                <p className="text-lg font-extrabold text-white">{s.value}</p>
-                <p className="text-white/70 text-[10px] mt-0.5">{s.label}</p>
-                <p className="text-white/50 text-[9px]">{s.sub}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Photo slideshow strip */}
-        <div className="relative -mx-5 overflow-hidden" style={{ height: 200 }}>
-          {WALK_SLIDES.map((src, i) => (
-            <img
-              key={i}
-              src={src}
-              alt=""
-              className="absolute inset-0 w-full h-full object-cover"
-              style={{ opacity: imgSlide === i ? 1 : 0, transition: 'opacity 0.9s ease' }}
-            />
-          ))}
-          {/* Green fade at top blending into hero */}
-          <div className="absolute inset-x-0 top-0 h-10"
-            style={{ background: 'linear-gradient(to bottom, #1B4332, transparent)' }} />
-          {/* Green fade at bottom blending into content */}
-          <div className="absolute inset-x-0 bottom-0 h-16"
-            style={{ background: 'linear-gradient(to top, rgba(255,255,255,0.95), transparent)' }} />
-          {/* Slide dots */}
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-1.5 items-center z-10">
-            {WALK_SLIDES.map((_, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => setImgSlide(i)}
-                className="rounded-full transition-all duration-300"
-                style={{
-                  width: imgSlide === i ? 18 : 6,
-                  height: 6,
-                  background: imgSlide === i ? '#1B4332' : 'rgba(27,67,50,0.35)',
-                }}
-              />
-            ))}
           </div>
         </div>
       </div>
 
-      <div className="px-4 space-y-4">
-        {/* Go online so owners nearby can find and book you */}
-        <GoOnlineCard />
-
-        {/* Each extra service is applied for separately and approved by an admin. */}
-        {(walkingStatus === 'approved' && !groomingStatus) && (
-          <button type="button" disabled={!!applyingFor} onClick={() => applyExtra('grooming')}
-            className="w-full flex items-center justify-between gap-3 px-5 py-4 rounded-2xl text-left bg-white border-2 border-[#2B8A50]/30 active:scale-[0.98]">
-            <span>
-              <span className="block font-extrabold text-sm text-ink">✂️ Also offer grooming</span>
-              <span className="block text-xs text-ink-muted mt-0.5">Apply to take grooming bookings too. An admin reviews it first.</span>
-            </span>
-            <span className="text-xs font-bold text-primary shrink-0">{applyingFor === 'grooming' ? 'Sending…' : 'Apply'}</span>
-          </button>
-        )}
-        {(groomingStatus === 'approved' && !walkingStatus) && (
-          <button type="button" disabled={!!applyingFor} onClick={() => applyExtra('walking')}
-            className="w-full flex items-center justify-between gap-3 px-5 py-4 rounded-2xl text-left bg-white border-2 border-[#2B8A50]/30 active:scale-[0.98]">
-            <span>
-              <span className="block font-extrabold text-sm text-ink">🦮 Also offer dog walks</span>
-              <span className="block text-xs text-ink-muted mt-0.5">Apply to take walking jobs too. An admin reviews it first.</span>
-            </span>
-            <span className="text-xs font-bold text-primary shrink-0">{applyingFor === 'walking' ? 'Sending…' : 'Apply'}</span>
-          </button>
-        )}
-        {(groomingStatus === 'applied' || (walkingStatus === 'applied' && groomingStatus === 'approved')) && walkingStatus !== undefined && (
-          <div className="px-5 py-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-800 font-semibold">
-            ⏳ {groomingStatus === 'applied' ? 'Grooming' : 'Walking'} application is being reviewed.
-          </div>
-        )}
-        {applyDone && <div className="px-5 py-3 rounded-2xl bg-[#EBF5EF] text-xs text-primary font-semibold">{applyDone}</div>}
-
-        {/* Become a Trainer CTA */}
-        {trainerStatus !== 'approved' && !groomingOnly && (
-          <button type="button" onClick={() => setShowTrainerModal(true)}
-            className="w-full flex items-center gap-4 px-5 py-4 rounded-2xl text-left transition-all active:scale-[0.98]"
-            style={trainerStatus === 'applied'
-              ? { background: '#FFFBEB', border: '1.5px solid #FDE68A' }
-              : { background: 'linear-gradient(135deg, #0f3020 0%, #1B4332 60%, #2B8A50 100%)', boxShadow: '0 4px 18px rgba(27,67,50,0.32)' }}>
-            {/* Trainer icon */}
-            <div className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
-              style={{ background: trainerStatus === 'applied' ? 'rgba(245,158,11,0.15)' : 'rgba(255,255,255,0.14)' }}>
-              <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
-                {/* Whistle body */}
-                <rect x="2" y="11" width="14" height="8" rx="4" fill={trainerStatus === 'applied' ? '#92400E' : 'white'} opacity="0.9"/>
-                {/* Whistle mouthpiece */}
-                <rect x="14" y="13" width="8" height="4" rx="2" fill={trainerStatus === 'applied' ? '#92400E' : 'white'} opacity="0.85"/>
-                {/* Whistle hole */}
-                <circle cx="7" cy="15" r="1.8" fill={trainerStatus === 'applied' ? '#FFFBEB' : '#1B4332'}/>
-                {/* Sound waves */}
-                <path d="M20 8 Q22 10 22 13" stroke={trainerStatus === 'applied' ? '#92400E' : 'white'} strokeWidth="1.5" strokeLinecap="round" fill="none" opacity="0.7"/>
-                <path d="M22 6 Q25 9.5 25 13" stroke={trainerStatus === 'applied' ? '#92400E' : 'white'} strokeWidth="1.5" strokeLinecap="round" fill="none" opacity="0.45"/>
-                {/* Paw badge */}
-                <circle cx="5.5" cy="5.5" r="4" fill={trainerStatus === 'applied' ? '#F59E0B' : '#52B788'}/>
-                <circle cx="5.5" cy="5.5" r="1.4" fill="white"/>
-                <circle cx="3.2" cy="3.5" r="0.9" fill="white"/>
-                <circle cx="7.8" cy="3.5" r="0.9" fill="white"/>
-              </svg>
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className={`font-extrabold text-sm ${trainerStatus === 'applied' ? 'text-amber-800' : 'text-white'}`}>
-                {trainerStatus === 'applied' ? 'Trainer Application Pending' : 'Become a Dog Trainer'}
-              </p>
-              <p className={`text-xs mt-0.5 ${trainerStatus === 'applied' ? 'text-amber-600' : 'text-white/65'}`}>
-                {trainerStatus === 'applied' ? 'Under review by admin — we\'ll notify you' : 'Earn more by offering training services'}
-              </p>
-            </div>
-            {trainerStatus !== 'applied' && <ChevronRight className="w-5 h-5 text-white/60 shrink-0" />}
-          </button>
-        )}
-
-        {/* Active Walk Banner */}
-        {activeWalk && (
-          <div className="flex items-center gap-4 px-4 py-4 bg-success/10 border border-success/30 rounded-2xl">
-            <div className="flex items-center gap-2.5 flex-1">
-              <span className="w-3 h-3 rounded-full bg-success animate-pulse shrink-0" />
-              <div>
-                <p className="text-sm font-bold text-success-dark">
-                  Walk in Progress — {data.dogs.find(d => d.id === activeWalk.dogId)?.name}
-                </p>
-                <p className="text-xs text-ink-muted">
-                  Started {activeWalk.startTime ? format(new Date(activeWalk.startTime), 'h:mm a') : 'now'}
-                </p>
-              </div>
-            </div>
-            <Link to="/walker/walks"
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-white text-xs font-bold shrink-0"
-              style={{ background: '#1B4332' }}>
-              Manage <ArrowRight className="w-3 h-3" />
-            </Link>
-          </div>
-        )}
-
-        {/* Quick action grid */}
-        {(() => {
-          const unreadWalkerNotifs = data.notifications.filter(
-            n => n.userId === currentUser?.id && !n.read && n.type.startsWith('walk')
-          );
-          const quickItems = [
-            { to: '/walker/walks',    emoji: '🐾', label: 'Walks',    badge: availableWalks.length > 0 ? availableWalks.length : null, badgeType: 'amber' as const },
-            { to: '/walker/schedule', emoji: '📅', label: 'Schedule', badge: null, badgeType: 'amber' as const },
-            { to: '/walker/earnings', emoji: '💰', label: 'Earnings', badge: null, badgeType: 'amber' as const },
-            { to: '/walker/guide',    emoji: '📖', label: 'Guide',    badge: null, badgeType: 'amber' as const },
-            { to: '/walker/chats',    emoji: '💬', label: 'Chat',     badge: unreadMessages > 0 ? unreadMessages : null, badgeType: 'red' as const },
-          ];
-          return (
-            <div className="grid grid-cols-5 gap-3">
-              {quickItems.map(({ to, emoji, label, badge, badgeType }) => (
-                <Link key={to} to={to}
-                  className="flex flex-col items-center gap-2 py-3.5 rounded-2xl bg-white transition-all active:scale-95"
-                  style={{ boxShadow: '0 2px 10px rgba(0,0,0,0.07)' }}>
-                  <div className="relative">
-                    <div className="w-11 h-11 rounded-2xl flex items-center justify-center text-xl"
-                      style={{ background: '#EBF5EF' }}>
-                      {emoji}
-                    </div>
-                    {badge != null && (
-                      <span className={`absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-white text-[10px] font-bold flex items-center justify-center border-2 border-white ${badgeType === 'amber' ? 'bg-amber-400' : 'bg-red-500'}`}>
-                        {badge > 9 ? '9+' : badge}
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[11px] font-bold text-ink">{label}</span>
-                </Link>
-              ))}
-            </div>
-          );
-        })()}
-
-        {/* Available Walks — new walk requests */}
-        {availableWalks.length > 0 && (
-          <div className="rounded-2xl overflow-hidden border border-amber-200" style={{ background: '#FFFBEB' }}>
-            <div className="flex items-center justify-between px-5 py-4 border-b border-amber-200">
-              <div className="flex items-center gap-2.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
-                <h2 className="font-bold text-amber-900 text-sm">New Walks Available</h2>
-                <span className="text-[11px] font-bold bg-amber-400 text-white px-2 py-0.5 rounded-full">{availableWalks.length}</span>
-              </div>
-              <Link to="/walker/walks" className="text-xs font-semibold text-amber-700 flex items-center gap-1 hover:underline">
-                View all <ArrowRight className="w-3 h-3" />
-              </Link>
-            </div>
-            {!refPos && (
-              <Link to="/walker/profile" className="flex items-center gap-2 px-4 py-2.5 border-b border-amber-200 text-[11px] font-semibold text-amber-700">
-                <MapPin className="w-3.5 h-3.5 shrink-0" /> Set your area to see how far each job is →
-              </Link>
-            )}
-            <div className="divide-y divide-amber-100">
-              {availableWalks.map(walk => {
-                const dog   = data.dogs.find(d => d.id === walk.dogId);
-                const owner = data.users.find(u => u.id === walk.ownerId);
-                return (
-                  <Link key={walk.id} to={`/walker/walk/${walk.id}`}
-                    className="flex items-center gap-3 px-4 py-3.5 hover:bg-amber-100/60 transition-colors">
-                    <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center shrink-0 overflow-hidden">
-                      {dog?.imageUrl
-                        ? <img src={dog.imageUrl} alt={dog.name} className="w-10 h-10 object-cover" />
-                        : <span className="text-lg">🐕</span>
-                      }
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-ink">{dog?.name || 'Unknown Dog'}</p>
-                      <p className="text-xs text-ink-muted">{owner?.name}{walk.scheduledDate ? ` · ${format(new Date(walk.scheduledDate), 'MMM d, h:mm a')}` : ''}</p>
-                    </div>
-                    <div className="flex flex-col items-end gap-1 shrink-0">
-                      <span className="text-xs font-bold" style={{ color: '#1B4332' }}>K{walk.walkerEarning}</span>
-                      <span className="text-[10px] font-medium" style={{ color: walk._distKm != null ? '#2B8A50' : '#B45309' }}>
-                        {walk._distKm != null ? `📍 ${formatKm(walk._distKm)} away` : 'Tap to accept →'}
-                      </span>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Today's Walks */}
-        <div className="bg-white border border-surface-border rounded-2xl overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-surface-border">
-            <h2 className="font-bold text-ink text-sm">Today's Walks</h2>
-            <Link to="/walker/walks" className="text-xs font-semibold flex items-center gap-1 hover:underline" style={{ color: '#2B8A50' }}>
-              All <ArrowRight className="w-3 h-3" />
-            </Link>
-          </div>
-          <div className="divide-y divide-surface-border">
-            {todayWalks.length === 0 ? (
-              <div className="py-8 text-center flex flex-col items-center gap-2">
-                <WalkingDogIllustration size={140} />
-                <p className="text-sm font-semibold text-ink-muted mt-1">No walks scheduled today</p>
-                <Link to="/walker/walks" className="text-xs font-bold px-4 py-1.5 rounded-xl mt-1" style={{ color: '#2B8A50', background: '#EBF5EF' }}>
-                  Browse available walks →
-                </Link>
-              </div>
-            ) : todayWalks.map(walk => {
-              const dog = data.dogs.find(d => d.id === walk.dogId);
-              const owner = data.users.find(u => u.id === walk.ownerId);
-              return (
-                <Link key={walk.id} to={`/walker/walk/${walk.id}`}
-                  className="flex items-center gap-3 px-4 py-3.5 hover:bg-surface-secondary transition-colors">
-                  <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0 overflow-hidden">
-                    {dog?.imageUrl ? <img src={dog.imageUrl} alt={dog.name} className="w-10 h-10 object-cover" /> : '🐕'}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-ink">{dog?.name}</p>
-                    <p className="text-xs text-ink-muted">{owner?.name}</p>
-                  </div>
-                  <StatusBadge status={walk.status} />
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Upcoming Walks */}
-        {upcomingWalks.length > 0 && (
-          <div className="bg-white border border-surface-border rounded-2xl overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-surface-border">
-              <h2 className="font-bold text-ink text-sm">Upcoming</h2>
-              <span className="text-xs text-ink-muted">{upcomingWalks.length} scheduled</span>
-            </div>
-            <div className="divide-y divide-surface-border">
-              {upcomingWalks.map(walk => {
-                const dog = data.dogs.find(d => d.id === walk.dogId);
-                return (
-                  <Link key={walk.id} to={`/walker/walk/${walk.id}`} className="flex items-center gap-3 px-4 py-3.5 hover:bg-surface-secondary transition-colors">
-                    <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0 text-lg overflow-hidden">
-                      {dog?.imageUrl ? <img src={dog.imageUrl} alt={dog.name} className="w-10 h-10 object-cover" /> : '🐕'}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-ink">{dog?.name}</p>
-                      <p className="text-xs text-ink-muted">{walk.scheduledDate ? format(new Date(walk.scheduledDate), 'MMM d, h:mm a') : ''}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <StatusBadge status={walk.status} />
-                      <ChevronRight className="w-4 h-4 text-ink-muted" />
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Progress / Level */}
-        <div className="bg-white border border-surface-border rounded-2xl p-5">
-          <div className="flex items-center justify-between mb-4">
+      {/* ── Earnings card, overlapping the header ── */}
+      <div className="px-4 -mt-12 relative z-10">
+        <Link to="/walker/earnings" className="block bg-white rounded-3xl p-5 shadow-[0_10px_30px_rgba(27,67,50,0.12)] active:scale-[0.99] transition-transform">
+          <div className="flex items-start justify-between">
             <div>
-              <h2 className="font-bold text-ink text-sm">Your Progress</h2>
-              <p className="text-xs text-ink-muted mt-0.5">{level.name} · {gamStats.points} pts</p>
+              <p className="text-xs font-semibold text-ink-muted">Earned today</p>
+              <p className="text-[34px] font-extrabold leading-tight tracking-tight" style={{ color: DARK }}>K{earnedToday.toLocaleString()}</p>
             </div>
-            <Link to="/walker/badges"
-              className="text-xs font-semibold flex items-center gap-1 hover:underline" style={{ color: '#2B8A50' }}>
-              Badges <ArrowRight className="w-3 h-3" />
-            </Link>
+            <span className="text-xs font-bold flex items-center gap-1 mt-1" style={{ color: MID }}>Earnings <ChevronRight className="w-3.5 h-3.5" /></span>
           </div>
-          {level.next && (
-            <div className="mb-4">
-              <div className="flex justify-between text-xs text-ink-muted mb-1.5">
-                <span>{level.name}</span>
-                <span>{level.next - gamStats.points} pts to next</span>
-              </div>
-              <div className="w-full h-2 bg-surface-secondary rounded-full overflow-hidden">
-                <div className="h-full rounded-full transition-all" style={{ width: `${level.progress}%`, background: '#2B8A50' }} />
-              </div>
-            </div>
-          )}
-          {gamStats.badges.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {gamStats.badges.slice(0, 4).map(badge => (
-                <span key={badge.id} className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-secondary border border-surface-border text-xs font-medium text-ink">
-                  {badge.icon} {badge.label}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Community banner */}
-        <Link to="/walker/community"
-          className="relative block overflow-hidden rounded-2xl active:scale-[0.98] transition-all"
-          style={{ height: 150 }}>
-          <img src="/images/community.png" alt="Community" className="w-full h-full object-cover" />
-          <div className="absolute inset-0" style={{ background: 'linear-gradient(120deg, rgba(27,67,50,0.72) 0%, rgba(43,138,80,0.45) 100%)' }} />
-          <div className="absolute inset-0 flex flex-col justify-end p-4">
-            <p className="text-base font-extrabold text-white leading-tight">PawFleet Community</p>
-            <p className="text-xs text-white/80 mt-0.5">Connect with walkers &amp; owners in Zambia</p>
-          </div>
-          <div className="absolute top-3 right-3 px-3 py-1 rounded-full text-[11px] font-bold text-white" style={{ background: 'rgba(255,255,255,0.2)' }}>
-            Join →
-          </div>
-        </Link>
-
-        {/* Shop banner */}
-        <Link to="/walker/shop"
-          className="relative block overflow-hidden rounded-2xl active:scale-[0.98] transition-all mt-0"
-          style={{ height: 120 }}>
-          <img src="/images/dog treats  (1).png" alt="Shop" className="w-full h-full object-cover object-center" />
-          <div className="absolute inset-0" style={{ background: 'linear-gradient(90deg, rgba(27,67,50,0.80) 0%, rgba(27,67,50,0.30) 100%)' }} />
-          <div className="absolute inset-0 flex flex-col justify-center p-4">
-            <p className="text-base font-extrabold text-white">Shop Treats &amp; Gear</p>
-            <p className="text-xs text-white/75 mt-0.5">Order supplies for your walks</p>
-          </div>
-          <div className="absolute right-3 bottom-3 px-3 py-1 rounded-full text-[11px] font-bold text-white" style={{ background: '#2B8A50' }}>
-            Shop Now →
-          </div>
-        </Link>
-
-        {/* Earnings preview */}
-        <div className="bg-white border border-surface-border rounded-2xl p-5">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="font-bold text-ink text-sm">Earnings</h2>
-            <Link to="/walker/earnings" className="text-xs font-semibold flex items-center gap-1 hover:underline" style={{ color: '#2B8A50' }}>
-              Details <ArrowRight className="w-3 h-3" />
-            </Link>
-          </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-3 gap-2 mt-4">
             {[
-              { icon: TrendingUp, label: 'Total',    value: `K${totalEarned}`,  color: '#2B8A50' },
-              { icon: CheckCircle, label: 'Paid',    value: `K${myPayments.filter(p=>p.status==='paid').reduce((s,p)=>s+p.amount,0)}`, color: '#2B8A50' },
-              { icon: Clock,       label: 'Pending', value: `K${unpaidBalance}`, color: '#F59E0B' },
-            ].map(({ icon: Icon, label, value, color }) => (
-              <div key={label} className="text-center p-3 rounded-xl bg-surface-secondary border border-surface-border">
-                <Icon className="w-4 h-4 mx-auto mb-1.5" style={{ color }} />
-                <p className="text-sm font-extrabold text-ink">{value}</p>
-                <p className="text-[10px] text-ink-muted">{label}</p>
+              { label: 'Walks today', value: `${completedToday.length}`, sub: `${todayWalks.length} still to do` },
+              { label: 'All time', value: `K${totalEarned.toLocaleString()}`, sub: `K${paidOut.toLocaleString()} paid` },
+              { label: 'Owed to you', value: `K${unpaidBalance.toLocaleString()}`, sub: unpaidBalance > 0 ? 'Waiting' : 'All paid', warn: unpaidBalance > 0 },
+            ].map(s => (
+              <div key={s.label} className="rounded-2xl px-3 py-2.5" style={{ background: s.warn ? '#FFFBEB' : '#F4F7F5' }}>
+                <p className={`text-base font-extrabold ${s.warn ? 'text-amber-700' : 'text-ink'}`}>{s.value}</p>
+                <p className="text-[10px] font-semibold text-ink-muted leading-tight">{s.label}</p>
+                <p className="text-[9px] text-ink-muted/80">{s.sub}</p>
               </div>
             ))}
           </div>
+        </Link>
+      </div>
+
+      <div className="px-4 mt-4 space-y-4">
+        {/* Walk in progress: the most important thing on screen */}
+        {activeWalk && (
+          <Link to="/walker/walks" className="block rounded-3xl p-5 text-white active:scale-[0.99] transition-transform"
+            style={{ background: `linear-gradient(135deg, ${DARK}, ${MID})`, boxShadow: '0 10px 28px rgba(27,67,50,0.35)' }}>
+            <div className="flex items-center gap-2 text-xs font-bold text-green-200">
+              <span className="relative flex w-2.5 h-2.5"><span className="absolute inset-0 rounded-full bg-green-300 animate-ping opacity-75" /><span className="relative w-2.5 h-2.5 rounded-full bg-green-300" /></span>
+              WALK IN PROGRESS
+            </div>
+            <div className="flex items-center gap-3 mt-3">
+              <div className="w-14 h-14 rounded-2xl overflow-hidden bg-white/15 flex items-center justify-center text-2xl shrink-0">
+                {dogPhoto(activeWalk) ? <img src={dogPhoto(activeWalk)} alt="" className="w-full h-full object-cover" /> : '🐕'}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-lg font-extrabold truncate">{walkDogNames(activeWalk, data.dogs)}</p>
+                <p className="text-xs text-white/70">Started {activeWalk.startTime ? format(new Date(activeWalk.startTime), 'h:mm a') : 'just now'} · {ownerName(activeWalk)}</p>
+              </div>
+            </div>
+            <div className="mt-4 h-11 rounded-2xl bg-white flex items-center justify-center gap-2 text-sm font-extrabold" style={{ color: DARK }}>
+              <Navigation className="w-4 h-4" /> Continue walk
+            </div>
+          </Link>
+        )}
+
+        {/* Next booking */}
+        {nextUp && (
+          <Link to={`/walker/walk/${nextUp.id}`} className="flex items-center gap-3 bg-white rounded-3xl p-4 border border-[#DDE9E2] active:scale-[0.99] transition-transform">
+            <div className="w-12 h-12 rounded-2xl flex flex-col items-center justify-center shrink-0 text-white" style={{ background: DARK }}>
+              <span className="text-[9px] font-bold uppercase leading-none">{format(new Date(nextUp.scheduledDate), 'MMM')}</span>
+              <span className="text-lg font-extrabold leading-none mt-0.5">{format(new Date(nextUp.scheduledDate), 'd')}</span>
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: MID }}>Next up</p>
+              <p className="text-sm font-extrabold text-ink truncate">{walkDogNames(nextUp, data.dogs)} · {format(new Date(nextUp.scheduledDate), 'h:mm a')}</p>
+              <p className="text-xs text-ink-muted truncate flex items-center gap-1">
+                <Clock className="w-3 h-3 shrink-0" />
+                {new Date(nextUp.scheduledDate) > new Date() ? `in ${formatDistanceToNowStrict(new Date(nextUp.scheduledDate))}` : 'now'} · {ownerName(nextUp)}
+              </p>
+            </div>
+            <ChevronRight className="w-5 h-5 text-ink-muted shrink-0" />
+          </Link>
+        )}
+
+        {/* Go online so owners nearby can find and book you */}
+        <GoOnlineCard />
+
+        {/* Shortcuts */}
+        <div className="grid grid-cols-5 gap-2 bg-white rounded-3xl p-3 border border-[#DDE9E2]">
+          {quick.map(({ to, icon: Icon, label, badge, tone }) => (
+            <Link key={to} to={to} className="flex flex-col items-center gap-1.5 py-1.5 rounded-2xl active:scale-95 transition-transform">
+              <div className="relative w-11 h-11 rounded-2xl flex items-center justify-center" style={{ background: '#EBF5EF' }}>
+                <Icon className="w-5 h-5" style={{ color: DARK }} />
+                {badge > 0 && (
+                  <span className={`absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-white text-[10px] font-bold flex items-center justify-center border-2 border-white ${tone === 'amber' ? 'bg-amber-500' : 'bg-red-500'}`}>
+                    {badge > 9 ? '9+' : badge}
+                  </span>
+                )}
+              </div>
+              <span className="text-[11px] font-bold text-ink">{label}</span>
+            </Link>
+          ))}
+        </div>
+
+        {/* New jobs nearby */}
+        {availableWalks.length > 0 && (
+          <section>
+            <div className="flex items-center justify-between mb-2 px-1">
+              <h2 className="text-base font-extrabold text-ink flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" /> New jobs nearby
+              </h2>
+              <Link to="/walker/walks" className="text-xs font-bold flex items-center gap-1" style={{ color: MID }}>See all <ArrowRight className="w-3 h-3" /></Link>
+            </div>
+            {!refPos && (
+              <Link to="/walker/profile" className="flex items-center gap-2 mb-2 px-3 py-2 rounded-xl bg-amber-50 text-[11px] font-semibold text-amber-800">
+                <MapPin className="w-3.5 h-3.5 shrink-0" /> Set your area to see how far each job is →
+              </Link>
+            )}
+            <div className="space-y-2.5">
+              {availableWalks.map(walk => (
+                <Link key={walk.id} to={`/walker/walk/${walk.id}`}
+                  className="flex items-center gap-3 bg-white rounded-3xl p-3.5 border border-amber-200 shadow-[0_4px_14px_rgba(245,158,11,0.10)] active:scale-[0.99] transition-transform">
+                  <div className="relative w-14 h-14 rounded-2xl overflow-hidden bg-amber-50 flex items-center justify-center text-2xl shrink-0">
+                    {dogPhoto(walk) ? <img src={dogPhoto(walk)} alt="" className="w-full h-full object-cover" /> : '🐕'}
+                    {extraDogs(walk) > 0 && <span className="absolute bottom-0.5 right-0.5 px-1.5 rounded-full bg-black/60 text-white text-[9px] font-bold">+{extraDogs(walk)}</span>}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-extrabold text-ink truncate">{walkDogNames(walk, data.dogs, 'A dog')}</p>
+                    <p className="text-xs text-ink-muted truncate">{ownerName(walk)} · {format(new Date(walk.scheduledDate), 'EEE d MMM, h:mm a')}</p>
+                    <p className="text-[11px] font-semibold mt-0.5" style={{ color: walk._distKm != null ? MID : '#B45309' }}>
+                      {walk._distKm != null ? `📍 ${formatKm(walk._distKm)} away` : 'Distance unknown'}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="text-lg font-extrabold" style={{ color: DARK }}>K{walk.walkerEarning}</p>
+                    <p className="text-[10px] font-bold text-amber-700">View →</p>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Schedule */}
+        <section className="bg-white rounded-3xl border border-[#DDE9E2] overflow-hidden">
+          <div className="flex items-center justify-between px-4 pt-4 pb-3">
+            <h2 className="text-base font-extrabold text-ink">Your schedule</h2>
+            <div className="flex p-1 rounded-xl bg-[#F4F7F5]">
+              {(['today', 'upcoming'] as const).map(t => (
+                <button key={t} type="button" onClick={() => setScheduleTab(t)}
+                  className={`px-3 h-7 rounded-lg text-[11px] font-bold ${scheduleTab === t ? 'bg-white text-ink shadow-sm' : 'text-ink-muted'}`}>
+                  {t === 'today' ? `Today (${todayWalks.length})` : `Upcoming (${upcomingWalks.length})`}
+                </button>
+              ))}
+            </div>
+          </div>
+          {schedule.length === 0 ? (
+            <div className="pb-6 pt-1 text-center flex flex-col items-center gap-1">
+              <WalkingDogIllustration size={120} />
+              <p className="text-sm font-semibold text-ink-muted">{scheduleTab === 'today' ? 'Nothing booked for today' : 'No upcoming bookings'}</p>
+              <Link to="/walker/walks" className="text-xs font-bold px-4 py-1.5 rounded-xl mt-1" style={{ color: MID, background: '#EBF5EF' }}>Browse available jobs →</Link>
+            </div>
+          ) : (
+            <div className="divide-y divide-[#EEF3F0]">
+              {schedule.map(walk => (
+                <Link key={walk.id} to={`/walker/walk/${walk.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-[#F4F7F5]">
+                  <div className="w-12 text-center shrink-0">
+                    <p className="text-sm font-extrabold text-ink leading-tight">{format(new Date(walk.scheduledDate), 'h:mm')}</p>
+                    <p className="text-[10px] font-bold text-ink-muted uppercase">{format(new Date(walk.scheduledDate), scheduleTab === 'today' ? 'a' : 'd MMM')}</p>
+                  </div>
+                  <div className="w-10 h-10 rounded-xl overflow-hidden bg-[#EBF5EF] flex items-center justify-center shrink-0">
+                    {dogPhoto(walk) ? <img src={dogPhoto(walk)} alt="" className="w-full h-full object-cover" /> : '🐕'}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-bold text-ink truncate">{walkDogNames(walk, data.dogs)}</p>
+                    <p className="text-xs text-ink-muted truncate">{ownerName(walk)}</p>
+                  </div>
+                  <StatusBadge status={walk.status} />
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Grow your income */}
+        {(growth.length > 0 || reviewing || applyDone) && (
+          <section className="space-y-2">
+            <h2 className="text-base font-extrabold text-ink px-1">Grow your income</h2>
+            {growth.map(g => (
+              <button key={g.key} type="button" disabled={g.pending || !!applyingFor} onClick={g.onClick}
+                className={`w-full flex items-center gap-3 p-4 rounded-3xl text-left active:scale-[0.99] transition-transform ${g.pending ? 'bg-amber-50 border border-amber-200' : 'bg-white border border-[#DDE9E2]'}`}>
+                <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${g.pending ? 'bg-amber-100' : ''}`} style={g.pending ? undefined : { background: '#EBF5EF' }}>
+                  <g.icon className={`w-5 h-5 ${g.pending ? 'text-amber-700' : ''}`} style={g.pending ? undefined : { color: DARK }} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className={`text-sm font-extrabold ${g.pending ? 'text-amber-800' : 'text-ink'}`}>{g.title}</p>
+                  <p className={`text-xs ${g.pending ? 'text-amber-700' : 'text-ink-muted'}`}>{g.body}</p>
+                </div>
+                {g.action && <span className="px-3 h-8 rounded-xl text-xs font-bold text-white flex items-center shrink-0" style={{ background: MID }}>{g.action}</span>}
+              </button>
+            ))}
+            {reviewing && (
+              <div className="px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-800 font-semibold">
+                ⏳ {groomingStatus === 'applied' ? 'Grooming' : 'Walking'} application is being reviewed.
+              </div>
+            )}
+            {applyDone && <div className="px-4 py-3 rounded-2xl bg-[#EBF5EF] text-xs text-primary font-semibold">{applyDone}</div>}
+          </section>
+        )}
+
+        {/* Progress */}
+        <Link to="/walker/badges" className="block bg-white rounded-3xl border border-[#DDE9E2] p-4 active:scale-[0.99] transition-transform">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0" style={{ background: '#FEF3C7' }}>
+              <Trophy className="w-5 h-5 text-amber-600" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="text-sm font-extrabold text-ink">{level.name}</p>
+                <p className="text-[11px] font-semibold text-ink-muted">{gamStats.points} pts{level.next ? ` · ${level.next - gamStats.points} to next` : ''}</p>
+              </div>
+              <div className="w-full h-2 bg-[#EEF3F0] rounded-full overflow-hidden mt-1.5">
+                <div className="h-full rounded-full" style={{ width: `${Math.min(100, level.progress)}%`, background: `linear-gradient(90deg, ${MID}, #52B788)` }} />
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-ink-muted shrink-0" />
+          </div>
+          {gamStats.badges.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 mt-3">
+              {gamStats.badges.slice(0, 4).map(badge => (
+                <span key={badge.id} className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F4F7F5] text-[11px] font-semibold text-ink">{badge.icon} {badge.label}</span>
+              ))}
+            </div>
+          )}
+        </Link>
+
+        {/* Community + Shop */}
+        <div className="grid grid-cols-2 gap-3">
+          <Link to="/walker/community" className="relative block overflow-hidden rounded-3xl h-36 active:scale-[0.98] transition-transform">
+            <img src="/images/community.png" alt="" className="w-full h-full object-cover" />
+            <div className="absolute inset-0" style={{ background: 'linear-gradient(to top, rgba(14,42,28,0.9), rgba(14,42,28,0.15))' }} />
+            <div className="absolute inset-x-0 bottom-0 p-3">
+              <Users className="w-4 h-4 text-white/90 mb-1" />
+              <p className="text-sm font-extrabold text-white leading-tight">Community</p>
+              <p className="text-[10px] text-white/75">Walkers &amp; owners</p>
+            </div>
+          </Link>
+          <Link to="/walker/shop" className="relative block overflow-hidden rounded-3xl h-36 active:scale-[0.98] transition-transform">
+            <img src="/images/dog treats  (1).png" alt="" className="w-full h-full object-cover" />
+            <div className="absolute inset-0" style={{ background: 'linear-gradient(to top, rgba(14,42,28,0.9), rgba(14,42,28,0.15))' }} />
+            <div className="absolute inset-x-0 bottom-0 p-3">
+              <ShoppingBag className="w-4 h-4 text-white/90 mb-1" />
+              <p className="text-sm font-extrabold text-white leading-tight">Shop</p>
+              <p className="text-[10px] text-white/75">Treats &amp; gear</p>
+            </div>
+          </Link>
         </div>
       </div>
 
@@ -561,7 +426,6 @@ export default function WalkerDashboard() {
         />
       )}
 
-      {/* ── Trainer Application Modal ── */}
       {showGroomApply && (
         <ApplyServiceSheet service="grooming" onClose={() => setShowGroomApply(false)}
           onDone={() => { setShowGroomApply(false); setApplyDone('Grooming application sent. We will let you know once it is approved.'); }} />

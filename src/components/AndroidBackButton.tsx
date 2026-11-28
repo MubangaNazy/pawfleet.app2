@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 
-// The phone's back button in the Android app: go back a screen, and only leave the app from a home
+// Android app glue: the phone's back button, and opening the right screen from a tapped push.
+// The back button: go back a screen, and only leave the app from a home
 // screen. Without this, back could close the app mid-booking or mid-walk.
 const HOME_ROUTES = new Set(['/', '/owner', '/walker', '/admin', '/vet', '/shopowner', '/login', '/landing']);
 
@@ -30,7 +31,17 @@ export default function AndroidBackButton() {
       }).then(h => { remove = () => h.remove(); });
     }).catch(() => { /* plugin missing: Capacitor's default back behaviour applies */ });
 
-    return () => { cancelled = true; remove?.(); };
+    // Tapping a push notification opens the screen it is about (e.g. the walk chat).
+    let removeTap: (() => void) | undefined;
+    import('@capacitor/push-notifications').then(({ PushNotifications }) => {
+      if (cancelled) return;
+      PushNotifications.addListener('pushNotificationActionPerformed', action => {
+        const url = (action.notification?.data as Record<string, string> | undefined)?.url;
+        if (url && url.startsWith('/')) navigate(url);
+      }).then(h => { removeTap = () => h.remove(); });
+    }).catch(() => { /* plugin missing */ });
+
+    return () => { cancelled = true; remove?.(); removeTap?.(); };
   }, [navigate]);
 
   return null;

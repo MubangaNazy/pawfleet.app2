@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Camera, Loader2, X, ShieldCheck } from 'lucide-react';
+import { walkDogNames } from '../../lib/multiDog';
 import { useApp } from '../../context/AppContext';
 import { sendWalkPhoto, sendWalkText } from '../../lib/walkPhotos';
 import type { Walk } from '../../types';
@@ -22,11 +23,12 @@ export default function PickupPhotoSheet({ walk, onContinue, onClose }: {
   const [error, setError] = useState('');
   const [skipping, setSkipping] = useState(false);
   const dog = data.dogs.find(d => d.id === walk.dogId);
-  const dogName = dog?.name || 'the dog';
+  const dogName = walkDogNames(walk, data.dogs);
+  const dogsLabel = dog ? dogName : 'Your dog';
   const walkerName = currentUser?.name || 'Your walker';
 
   const notifyOwner = (title: string, body: string) => {
-    if (walk.ownerId) sendNotification(walk.ownerId, 'walk_pickup', title, body, { walkId: walk.id });
+    if (walk.ownerId) sendNotification(walk.ownerId, 'walk_pickup', title, body, { walkId: walk.id, url: `/owner/chat/${walk.id}` });
   };
 
   const onPhoto = async (file?: File) => {
@@ -35,8 +37,8 @@ export default function PickupPhotoSheet({ walk, onContinue, onClose }: {
     setError('');
     const r = await sendWalkPhoto(walk.id, currentUser.id, file);
     if (r.error) { setBusy(false); setError(r.error); return; }
-    await sendWalkText(walk.id, currentUser.id, `📍 ${dog?.name || 'Your dog'} picked up at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Walk starting now.`);
-    notifyOwner(`🐕 ${dog?.name || 'Your dog'} has been picked up`, `${walkerName} sent a pickup photo. Open the chat to see it and track the walk live.`);
+    await sendWalkText(walk.id, currentUser.id, `📍 ${dogsLabel} picked up at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Walk starting now.`);
+    notifyOwner(`🐕 ${dogsLabel} ${dogName.includes('&') ? 'have' : 'has'} been picked up`, `${walkerName} sent a pickup photo. Open the chat to see it and track the walk live.`);
     setBusy(false);
     onContinue();
   };
@@ -44,8 +46,8 @@ export default function PickupPhotoSheet({ walk, onContinue, onClose }: {
   const skip = async (reason: string) => {
     if (!currentUser) return;
     setBusy(true);
-    await sendWalkText(walk.id, currentUser.id, `📍 ${dog?.name || 'Your dog'} picked up — no photo (${reason.toLowerCase()}). Walk starting now.`);
-    notifyOwner(`🐕 ${dog?.name || 'Your dog'} has been picked up`, `${walkerName} started the walk without a photo: ${reason}.`);
+    await sendWalkText(walk.id, currentUser.id, `📍 ${dogsLabel} picked up — no photo (${reason.toLowerCase()}). Walk starting now.`);
+    notifyOwner(`🐕 ${dogsLabel} ${dogName.includes('&') ? 'have' : 'has'} been picked up`, `${walkerName} started the walk without a photo: ${reason}.`);
     setBusy(false);
     onContinue();
   };

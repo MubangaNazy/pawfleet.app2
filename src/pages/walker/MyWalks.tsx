@@ -4,6 +4,7 @@ import PickupPhotoSheet from '../../components/walker/PickupPhotoSheet';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { Play, Square, MapPin, Navigation, AlertCircle, MessageCircle, CheckCircle2, X, ThumbsUp } from 'lucide-react';
+import { walkDogNames } from '../../lib/multiDog';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge, PaymentBadge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -260,7 +261,7 @@ export default function WalkerMyWalks() {
                       {dog?.imageUrl ? <img src={dog.imageUrl} alt={dog.name} className="w-12 h-12 object-cover" /> : <span className="text-xl">🐕</span>}
                     </div>
                     <div>
-                      <h3 className="font-semibold text-ink text-base">{dog?.name || 'Unknown Dog'}</h3>
+                      <h3 className="font-semibold text-ink text-base">{walkDogNames(walk, data.dogs, 'Unknown Dog')}</h3>
                       {dog?.breed && <p className="text-xs text-ink-muted">{dog.breed}</p>}
                       <p className="text-xs text-ink-muted mt-0.5">Owner: {owner?.name}</p>
                       {(walk as any)._distKm != null && (

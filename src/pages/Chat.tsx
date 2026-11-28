@@ -67,16 +67,19 @@ export default function Chat() {
     if (!walkId) return;
     supabase
       .from('messages')
-      .select('*, users(name)')
+      // Plain select: joining users(name) needs a foreign key the live table may not have, and when that
+      // join failed the whole chat came back empty (the owner never saw the walker's photos).
+      .select('*')
       .eq('walk_id', walkId)
       .order('created_at')
-      .then(({ data: rows }) => {
+      .then(({ data: rows, error }) => {
+        if (error) console.error('chat load:', error);
         if (rows) {
-          setMessages(rows.map((r: any) => ({ ...r, sender_name: r.users?.name })));
+          setMessages(rows.map((r: any) => ({ ...r, sender_name: data.users.find(u => u.id === r.sender_id)?.name })));
         }
         setLoading(false);
       });
-  }, [walkId]);
+  }, [walkId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!walkId) return;
@@ -165,6 +168,12 @@ export default function Chat() {
       setText(msg);
       setSendError('Message not sent. Check your connection and try again.');
       setTimeout(() => setSendError(''), 5000);
+      return;
+    }
+    // Tell the other person (in-app + phone push), e.g. "I'm on my way to pick up Max".
+    if (otherPerson) {
+      sendNotification(otherPerson.id, 'chat_message', `💬 ${currentUser.name}`,
+        msg.length > 120 ? `${msg.slice(0, 117)}…` : msg, { walkId, url: `/${isOwner ? 'walker' : 'owner'}/chat/${walkId}` });
     }
   };
 
@@ -184,7 +193,7 @@ export default function Chat() {
     }]);
     if (otherPerson) {
       sendNotification(otherPerson.id, 'walk_photo', `📸 Photo from ${currentUser.name}`,
-        'Open the chat to see it.', { walkId });
+        'Open the chat to see it.', { walkId, url: `/${isOwner ? 'walker' : 'owner'}/chat/${walkId}` });
     }
   };
 

@@ -1,45 +1,31 @@
-import { initializeApp, getApps, cert } from 'firebase-admin/app';
-import { getMessaging } from 'firebase-admin/messaging';
-
-function getAdminApp() {
-  if (getApps().length) return getApps()[0];
-  return initializeApp({
-    credential: cert({
-      projectId:   process.env.FIREBASE_PROJECT_ID,
-      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-      // Vercel stores multiline env vars with literal \n — convert back
-      privateKey:  (process.env.FIREBASE_PRIVATE_KEY || '').replace(/\\n/g, '\n'),
-    }),
-  });
-}
+// POST /api/send-notification   Authorization: Bearer <the sender's login token>
+// body: { userId, title, body?, data? }
+//
+// Sends a phone push to another PawFleet user. The app says *who* to notify; the server looks up that
+// person's device token itself, so tokens never travel through the app and only logged-in users can send.
+// (Before this, the app called a Supabase function that did not exist, so no push was ever delivered.)
+import { cors, readBody, getCaller, adminJson, clean } from './_lib/server.js';
+import { sendPush } from './_lib/push.js';
 
 export default async function handler(req, res) {
+  if (cors(req, res)) return;
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const { token, title, body, data } = req.body || {};
-  if (!token || !title) return res.status(400).json({ error: 'token and title required' });
+  const caller = await getCaller(req);
+  if (!caller) return res.status(401).json({ error: 'Please log in again.' });
 
-  try {
-    getAdminApp();
-    const messaging = getMessaging();
-    const messageId = await messaging.send({
-      token,
-      notification: { title, body: body || '' },
-      data: data || {},
-      webpush: {
-        notification: {
-          title,
-          body: body || '',
-          icon: 'https://pawfleetapp2.vercel.app/icons/icon-192.png',
-          badge: 'https://pawfleetapp2.vercel.app/icons/icon-192.png',
-          requireInteraction: true,
-        },
-        fcmOptions: { link: 'https://pawfleetapp2.vercel.app/' },
-      },
-    });
-    return res.status(200).json({ ok: true, messageId });
-  } catch (err) {
-    console.error('FCM send error:', err);
-    return res.status(500).json({ error: err.message });
-  }
+  const body = readBody(req);
+  const userId = clean(body.userId);
+  const title = clean(body.title).slice(0, 120);
+  const text = clean(body.body).slice(0, 300);
+  const data = body.data && typeof body.data === 'object' ? body.data : {};
+  if (!/^[0-9a-f-]{36}$/i.test(userId) || !title) return res.status(400).json({ error: 'userId and title required' });
+  if (userId === caller.id) return res.status(200).json({ sent: false, reason: 'self' });
+
+  const rows = await adminJson(`/rest/v1/users?id=eq.${userId}&select=fcm_token`);
+  const token = rows[0]?.fcm_token;
+  if (!token) return res.status(200).json({ sent: false, reason: 'no device' });
+
+  const sent = await sendPush(token, title, text, data);
+  return res.status(200).json({ sent });
 }

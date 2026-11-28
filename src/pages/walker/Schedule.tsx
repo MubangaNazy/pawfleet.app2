@@ -5,6 +5,7 @@ import {
   isSameDay, isSameMonth, isToday, addMonths, subMonths,
 } from 'date-fns';
 import { ChevronLeft, ChevronRight, Calendar, Clock, MapPin, MessageCircle, Navigation, StickyNote } from 'lucide-react';
+import { walkDogNames } from '../../lib/multiDog';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../../components/ui/Badge';
 
@@ -140,7 +141,7 @@ export default function WalkerSchedule() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <p className="text-sm font-semibold text-ink">{dog?.name}</p>
+                      <p className="text-sm font-semibold text-ink">{walkDogNames(walk, data.dogs)}</p>
                       <StatusBadge status={walk.status} />
                     </div>
                     <div className="flex items-center gap-3 mt-0.5">
@@ -207,7 +208,7 @@ export default function WalkerSchedule() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <p className="text-sm font-semibold text-ink">{dog?.name}</p>
+                      <p className="text-sm font-semibold text-ink">{walkDogNames(walk, data.dogs)}</p>
                       <StatusBadge status={walk.status} />
                     </div>
                     <p className="text-xs text-ink-muted mt-0.5">

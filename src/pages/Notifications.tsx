@@ -144,6 +144,10 @@ export default function NotificationsPage() {
 
     const walkId = notif.data?.walkId;
     const role = currentUser?.role;
+    if (walkId && (notif.type === 'chat_message' || notif.type === 'walk_photo' || notif.type === 'walk_pickup') && (role === 'owner' || role === 'walker')) {
+      navigate(`/${role}/chat/${walkId}`);
+      return;
+    }
     if (walkId) {
       if (role === 'walker' && (notif.type === 'walk_booked' || notif.type === 'walk_accepted')) {
         navigate(`/walker/walk/${walkId}`);
@@ -163,6 +167,7 @@ export default function NotificationsPage() {
     if (notif.type === 'achievement') return true;
     const walkId = notif.data?.walkId;
     const role = currentUser?.role;
+    if (walkId && (notif.type === 'chat_message' || notif.type === 'walk_photo' || notif.type === 'walk_pickup') && (role === 'owner' || role === 'walker')) return true;
     if (walkId && role === 'walker' && (notif.type === 'walk_booked' || notif.type === 'walk_accepted')) return true;
     if (walkId && role === 'owner' && (notif.type === 'walk_started' || notif.type === 'walk_accepted' || notif.type === 'walk_completed')) return true;
     if (notif.data?.walkerId && role === 'admin') return true;

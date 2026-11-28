@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { isWalker, isGroomer } from '../../lib/providers';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCircle, Star, MapPin, Zap, Calendar, Scissors, Loader2, CreditCard } from 'lucide-react';
+import { MAX_DOGS_PER_WALK, EXTRA_DOG_RATE, multiDogPrice, dogsTag } from '../../lib/multiDog';
 import { ScalePop, FadeIn, StaggerList, StaggerItem } from '../../components/ui/Anim';
 import { SuccessDogIllustration, NoPetsIllustration } from '../../components/ui/Illustrations';
 import { useApp } from '../../context/AppContext';
@@ -29,7 +30,12 @@ export default function OwnerRequestWalk() {
   const urlDuration = parseInt(searchParams.get('duration') ?? '', 10);
   const initialDuration = DURATIONS.includes(urlDuration) ? urlDuration : 30;
 
-  const [dogId, setDogId] = useState('');
+  // Up to 3 dogs on one walk; the first one is the walk's main dog.
+  const [dogIds, setDogIds] = useState<string[]>([]);
+  const dogId = dogIds[0] ?? '';
+  const dogCount = Math.max(1, dogIds.length);
+  const toggleDog = (id: string) => setDogIds(prev =>
+    prev.includes(id) ? prev.filter(x => x !== id) : prev.length >= MAX_DOGS_PER_WALK ? prev : [...prev, id]);
   const [schedDate, setSchedDate] = useState(todayStr());
   const [schedTime, setSchedTime] = useState('09:00');
   const [duration, setDuration] = useState(initialDuration);
@@ -60,6 +66,7 @@ export default function OwnerRequestWalk() {
   const [addressSuggestions, setAddressSuggestions] = useState<AddressSuggestion[]>([]);
 
   const selectedDog = myDogs.find(d => d.id === dogId);
+  const selectedNames = dogIds.map(id => myDogs.find(d => d.id === id)?.name).filter(Boolean).join(' & ');
   const pickupReady = pickupMode === 'live' || pickupMode === 'pin'
     ? pickupLat !== null && pickupAddress !== ''
     : pickupMode === 'manual'
@@ -115,7 +122,7 @@ export default function OwnerRequestWalk() {
 
   // Auto-select dog when data loads
   useEffect(() => {
-    if (myDogs.length === 1 && !dogId) setDogId(myDogs[0].id);
+    if (myDogs.length === 1 && !dogId) setDogIds([myDogs[0].id]);
   }, [myDogs.length]);
 
   // Type-an-address: look up candidate places (not just one hidden guess) so the owner can pick the
@@ -215,7 +222,7 @@ export default function OwnerRequestWalk() {
     const selectedWalker = walkerId ? data.users.find(u => u.id === walkerId) : null;
     const walkPrice  = (selectedWalker?.pricing?.[dKey] as number | undefined) ?? minWalkPrice ?? 150;
     const groomPrice = (selectedWalker && isGroomer(selectedWalker) ? selectedWalker.pricing?.grooming : undefined) ?? minGroomPrice ?? 249;
-    const finalPrice = addGrooming ? walkPrice + groomPrice : walkPrice;
+    const finalPrice = multiDogPrice(walkPrice, dogCount, groomPrice, addGrooming);
 
     const scheduledDate = isInstant
       ? new Date().toISOString()
@@ -226,9 +233,10 @@ export default function OwnerRequestWalk() {
     const routeTag = pickupLat != null && pickupLng != null
       ? `ROUTE:${loopBearing(`${pickupLat.toFixed(3)},${pickupLng.toFixed(3)}`, routeOption)}|`
       : '';
+    const multi = dogsTag(dogIds);
     const notes = addGrooming
-      ? `${pickupTag}DURATION:${duration}|${routeTag}Add-on: Grooming requested | Payment: after_service`
-      : `${pickupTag}DURATION:${duration}|${routeTag}Payment: after_service`;
+      ? `${pickupTag}DURATION:${duration}|${routeTag}${multi}Add-on: Grooming requested | Payment: after_service`
+      : `${pickupTag}DURATION:${duration}|${routeTag}${multi}Payment: after_service`;
 
     setSubmitting(true);
     setBookingError('');
@@ -272,7 +280,7 @@ export default function OwnerRequestWalk() {
             <span className="font-semibold text-ink">
               {selectedWalkerId ? data.users.find(u => u.id === selectedWalkerId)?.name?.split(' ')[0] : 'a trusted walker'}
             </span>{' '}
-            and confirm your walk for <span className="font-semibold text-ink">{selectedDog?.name}</span> shortly.
+            and confirm your walk for <span className="font-semibold text-ink">{selectedNames || selectedDog?.name}</span> shortly.
           </p>
           {addGrooming && (
             <p className="text-xs font-semibold mb-4 inline-flex items-center gap-1.5 bg-primary-50 text-primary px-4 py-2 rounded-xl">
@@ -354,7 +362,7 @@ export default function OwnerRequestWalk() {
             kind="walk"
             refId={createdWalkId}
             amount={createdWalkPrice}
-            description={`Dog walk${addGrooming ? ' + grooming' : ''} for ${selectedDog?.name || 'your dog'}`}
+            description={`Dog walk${addGrooming ? ' + grooming' : ''} for ${selectedNames || selectedDog?.name || 'your dog'}`}
             customerName={currentUser?.name || ''}
             customerPhone={currentUser?.phone}
             onConfirm={(_method, _ref) => {
@@ -572,14 +580,19 @@ export default function OwnerRequestWalk() {
         {/* Dog selector */}
         {myDogs.length > 1 && (
           <div className="bg-white rounded-2xl shadow-sm border border-[#DDE9E2] p-4">
-            <p className="text-xs font-bold text-ink-muted uppercase tracking-wider mb-3">Which dog?</p>
+            <div className="flex items-baseline justify-between mb-3 gap-2">
+              <p className="text-xs font-bold text-ink-muted uppercase tracking-wider">Which dogs?</p>
+              <p className="text-[10px] text-ink-muted">Pick up to {MAX_DOGS_PER_WALK} · +{Math.round(EXTRA_DOG_RATE * 100)}% per extra dog</p>
+            </div>
             <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
               {myDogs.map(dog => (
-                <button key={dog.id} onClick={() => setDogId(dog.id)}
-                  className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl border-2 text-sm font-semibold transition-all shrink-0 ${
-                    dogId === dog.id ? 'text-white border-transparent' : 'text-ink border-surface-border hover:border-primary/30'
+                <button key={dog.id} onClick={() => toggleDog(dog.id)} aria-pressed={dogIds.includes(dog.id)}
+                  disabled={!dogIds.includes(dog.id) && dogIds.length >= MAX_DOGS_PER_WALK}
+                  className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl border-2 text-sm font-semibold transition-all shrink-0 disabled:opacity-40 ${
+                    dogIds.includes(dog.id) ? 'text-white border-transparent' : 'text-ink border-surface-border hover:border-primary/30'
                   }`}
-                  style={dogId === dog.id ? { background: '#1B4332', borderColor: '#1B4332' } : {}}>
+                  style={dogIds.includes(dog.id) ? { background: '#1B4332', borderColor: '#1B4332' } : {}}>
+                  {dogIds.includes(dog.id) && <span className="w-4 h-4 rounded-full bg-white text-[#1B4332] text-[10px] font-extrabold flex items-center justify-center shrink-0">✓</span>}
                   <div className="w-6 h-6 rounded-full overflow-hidden bg-surface-secondary shrink-0">
                     {dog.imageUrl
                       ? <img src={dog.imageUrl} alt={dog.name} className="w-full h-full object-cover" />
@@ -714,9 +727,12 @@ export default function OwnerRequestWalk() {
         <div className="bg-white rounded-2xl shadow-sm border border-[#DDE9E2] px-4 py-3.5 flex items-center justify-between">
           <div>
             <p className="text-xs text-ink-muted font-medium">Estimated total</p>
+            {dogCount > 1 && (
+              <p className="text-[10px] font-semibold text-primary mt-0.5">{dogCount} dogs · +{Math.round(EXTRA_DOG_RATE * 100)}% walk price for each extra dog</p>
+            )}
             {addGrooming ? (
               <p className="text-[10px] text-ink-muted mt-0.5">
-                {minWalkPrice != null ? `Walk from K${minWalkPrice}` : 'Walk'} + {minGroomPrice != null ? `Grooming K${minGroomPrice}` : 'Grooming fee'}
+                {minWalkPrice != null ? `Walk from K${minWalkPrice}` : 'Walk'} + {minGroomPrice != null ? `Grooming K${minGroomPrice}${dogCount > 1 ? ` × ${dogCount}` : ''}` : 'Grooming fee'}
               </p>
             ) : (
               <p className="text-[10px] text-ink-muted mt-0.5">
@@ -726,7 +742,7 @@ export default function OwnerRequestWalk() {
           </div>
           <span className="text-2xl font-extrabold" style={{ color: '#1B4332' }}>
             {minWalkPrice != null
-              ? `K${addGrooming ? minWalkPrice + (minGroomPrice ?? 249) : minWalkPrice}`
+              ? `K${multiDogPrice(minWalkPrice, dogCount, minGroomPrice ?? 249, addGrooming)}`
               : '—'}
           </span>
         </div>
@@ -812,7 +828,7 @@ export default function OwnerRequestWalk() {
                         {/* Price pill — top right */}
                         <div className="absolute top-2 right-2 px-2 py-1 rounded-full text-[11px] font-bold text-white"
                           style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(4px)' }}>
-                          {walker.pricing?.[dKey] != null ? `K${walker.pricing[dKey]}` : 'Ask'}
+                          {walker.pricing?.[dKey] != null ? `K${multiDogPrice(walker.pricing[dKey] as number, dogCount)}` : 'Ask'}
                         </div>
                         {/* Verified badge — top left */}
                         {walker.walkerStatus === 'active' && (
@@ -849,7 +865,7 @@ export default function OwnerRequestWalk() {
                           <p className="font-bold text-ink text-sm truncate">{walker.name}</p>
                           <p className="text-[11px] text-ink-muted mt-0.5 leading-snug line-clamp-2">
                             {walker.pricing?.[dKey] != null
-                              ? `K${walker.pricing[dKey]} for ${duration} min`
+                              ? `K${multiDogPrice(walker.pricing[dKey] as number, dogCount)} for ${duration} min${dogCount > 1 ? ` · ${dogCount} dogs` : ''}`
                               : 'Experienced dog walker.'}
                             {completedCount > 0 && <span className="ml-1 text-primary font-semibold">· {completedCount} walk{completedCount !== 1 ? 's' : ''}</span>}
                           </p>

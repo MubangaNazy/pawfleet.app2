@@ -500,21 +500,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     // Play chime for the currently logged-in user's own notifications
     if (userId === currentUserRef.current?.id) playDogChime();
-    setData(prev => {
-      // Look up FCM token for the target user and fire push (background-safe)
-      const target = prev.users.find(u => u.id === userId);
-      if (target?.fcmToken) {
-        fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/send-notification`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
-          },
-          body: JSON.stringify({ token: target.fcmToken, title, body, data: data ?? {} }),
-        }).catch(() => {});
-      }
-      return { ...prev, notifications: [notif, ...prev.notifications] };
-    });
+    setData(prev => ({ ...prev, notifications: [notif, ...prev.notifications] }));
+    // Phone push (the server looks up the person's device). Not for your own notifications.
+    if (userId !== currentUserRef.current?.id) {
+      apiPost('/api/send-notification', { userId, title, body, data: { ...(data ?? {}), type } }).catch(() => {});
+    }
     supabase.from('notifications').insert({
       id: notif.id, user_id: userId, type, title, body,
       data: data ?? null, read: false,

@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import PawFleetLogo from '../ui/PawFleetLogo';
 import { Sidebar } from './Sidebar';
 import { BottomNav } from './BottomNav';
+import ActiveWalkBanner from '../owner/ActiveWalkBanner';
 import RatingModal from '../ui/RatingModal';
 import { useApp } from '../../context/AppContext';
 import { useActiveWalkSession, useWalkerOnlineResume } from '../../hooks/useWalkerOnlineResume';
@@ -113,6 +114,9 @@ export function Layout() {
             })()}
           </div>
         </header>
+
+        {/* Owner: a walk is under way (shown on phones and desktop) */}
+        <ActiveWalkBanner />
 
         {/* Content */}
         <main ref={mainRef} className={`flex-1 overflow-y-auto overflow-x-hidden ${(isOwner || isWalker) ? 'pb-nav' : ''}`}>

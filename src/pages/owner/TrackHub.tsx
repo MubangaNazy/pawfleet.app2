@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { format, parseISO, differenceInDays } from 'date-fns';
 import { Navigation, Plus, ChevronRight, RefreshCw, MessageCircle } from 'lucide-react';
+import { walkDogNames } from '../../lib/multiDog';
 import { useApp } from '../../context/AppContext';
 
 export default function TrackHub() {
@@ -90,7 +91,7 @@ export default function TrackHub() {
                         : <span className="text-2xl">🐕</span>}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="font-bold text-ink text-sm">{dog?.name ?? 'Unknown'}'s Walk</p>
+                      <p className="font-bold text-ink text-sm">{walkDogNames(walk, data.dogs, 'Unknown')}'s Walk</p>
                       <p className="text-xs text-ink-muted truncate">
                         {walk.status === 'assigned' && walker
                           ? `Walker: ${walker.name}`

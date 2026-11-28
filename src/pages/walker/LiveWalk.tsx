@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { ArrowLeft, Phone, MessageCircle, Square, Clock, MapPin, Zap, AlertTriangle, Camera } from 'lucide-react';
+import { walkDogNames } from '../../lib/multiDog';
 import LiveRouteMap from '../../components/map/LiveRouteMap';
 import { useApp } from '../../context/AppContext';
 import { supabase } from '../../lib/supabase';
@@ -298,7 +299,7 @@ export default function WalkerLiveWalk() {
           <ArrowLeft className="w-5 h-5 text-ink" />
         </button>
         <div className="flex-1">
-          <p className="text-sm font-bold text-ink">{dog?.name ? `${dog.name}'s Walk` : 'Live Walk'}</p>
+          <p className="text-sm font-bold text-ink">{walk && dog?.name ? `${walkDogNames(walk, data.dogs)}'s Walk` : 'Live Walk'}</p>
           <p className="text-xs text-ink-muted">Owner: {owner?.name || '—'}</p>
         </div>
         <div className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 ${

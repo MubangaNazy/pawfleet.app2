@@ -136,6 +136,14 @@ See `docs/REALIGNMENT.md` for the diagnosis, system map and two-phone test.
 - Trails: table `trails`, filled by trigger `trg_walks_trail` when a walk completes with `route_points` (backfilled once). Admin page `/admin/trails`.
 - `20261128_admin_sections.sql` must run **before** deploying: sign-up writes `users.applications`.
 
+## Dog sex, heat, pregnancy, care calendar (2026-12-02)
+- `dogs.sex` (male/female, required on Add Pet) and `dogs.sterilised` (yes/no/unknown; unknown = intact). Existing dogs get a prompt on My Pets and the profile.
+- Cycle events in `dog_cycle_events` (heat / pregnancy / birth / pregnancy_end), owner-only RLS. All rules in `src/lib/reproduction.ts` (heat 21 days, fertile days 10-18, next heat 182 days or 270 for giant breeds or her own average, pregnancy 63 days, milestones). UI: `components/pets/CycleCard.tsx` on the dog profile.
+- Owner's decisions: owners log pregnancy themselves (option only for intact females); walks are **never blocked** for a female in heat, the booking adds `HEAT:`/`PREGNANT:` tags and the walker sees a Safety box in WalkDetail.
+- Schedule calendar overlay: `src/lib/careCalendar.ts` (bands: heat, fertile, predicted heat, pregnancy; dots: vet/vaccine/wash due, puppies due, walked). Vet due = vet visit due date, else last visit + `vetIntervalDays` (180). Tapping a due day opens `/owner/vet-booking?date=&dog=`.
+- Cron section 6 sends pregnancy milestone and "heat soon" reminders at ~09:00 Lusaka (`cycle_reminder`).
+- `20261202_dog_sex_cycles.sql` must run **before** deploying: Add Pet writes `dogs.sex`.
+
 ## Pending / Known Issues
 - [ ] iOS: needs a Mac + an **active** Apple Developer account ($99/yr) before `npx cap add ios` + Xcode work can start
 - [ ] WhatsApp OTP: needs the owner to set up a WhatsApp Business API account first
@@ -160,6 +168,7 @@ Source of truth is `supabase/migrations/*.sql`, run manually in the Supabase SQL
 - `20261128_ai_usage.sql` — AI assistant fair-use counter
 - `20261128_shop_marketplace.sql` — shop products editable only by their shop; orders private
 - `20261128_admin_sections.sql` — users.applications, shop_payouts, trails + trigger
+- `20261202_dog_sex_cycles.sql` — dogs.sex / sterilised, dog_cycle_events
 
 When adding a new one: write the file, tell the owner the exact SQL to paste into the SQL Editor, and don't assume it's applied until they confirm (there's no automated way to run it from here).
 

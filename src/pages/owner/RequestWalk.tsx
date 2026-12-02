@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { isWalker, isGroomer } from '../../lib/providers';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCircle, Star, MapPin, Zap, Calendar, Scissors, Loader2, CreditCard } from 'lucide-react';
+import { fetchCycleEvents, cycleStatus, canTrackCycle, isIntactMale, type CycleEvent } from '../../lib/reproduction';
 import { MAX_DOGS_PER_WALK, EXTRA_DOG_RATE, multiDogPrice, dogsTag } from '../../lib/multiDog';
 import { ScalePop, FadeIn, StaggerList, StaggerItem } from '../../components/ui/Anim';
 import { SuccessDogIllustration, NoPetsIllustration } from '../../components/ui/Illustrations';
@@ -66,6 +67,16 @@ export default function OwnerRequestWalk() {
   const [addressSuggestions, setAddressSuggestions] = useState<AddressSuggestion[]>([]);
 
   const selectedDog = myDogs.find(d => d.id === dogId);
+  // Females in heat on this walk: the owner is told and the walker is warned. Booking is never blocked.
+  const [cycleEvents, setCycleEvents] = useState<CycleEvent[]>([]);
+  useEffect(() => {
+    const females = myDogs.filter(canTrackCycle).map(d => d.id);
+    if (females.length) fetchCycleEvents(females).then(r => setCycleEvents(r.events));
+  }, [myDogs.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chosenDogs = dogIds.map(id => myDogs.find(d => d.id === id)).filter(Boolean) as typeof myDogs;
+  const inHeat = chosenDogs.filter(d => cycleStatus(d, cycleEvents).heat);
+  const pregnantDogs = chosenDogs.filter(d => cycleStatus(d, cycleEvents).pregnancy);
+  const intactMales = chosenDogs.filter(isIntactMale);
   const selectedNames = dogIds.map(id => myDogs.find(d => d.id === id)?.name).filter(Boolean).join(' & ');
   const pickupReady = pickupMode === 'live' || pickupMode === 'pin'
     ? pickupLat !== null && pickupAddress !== ''
@@ -233,7 +244,9 @@ export default function OwnerRequestWalk() {
     const routeTag = pickupLat != null && pickupLng != null
       ? `ROUTE:${loopBearing(`${pickupLat.toFixed(3)},${pickupLng.toFixed(3)}`, routeOption)}|`
       : '';
-    const multi = dogsTag(dogIds);
+    const multi = dogsTag(dogIds)
+      + (inHeat.length ? `HEAT:${inHeat.map(d => d.name).join(',')}|` : '')
+      + (pregnantDogs.length ? `PREGNANT:${pregnantDogs.map(d => d.name).join(',')}|` : '');
     const notes = addGrooming
       ? `${pickupTag}DURATION:${duration}|${routeTag}${multi}Add-on: Grooming requested | Payment: after_service`
       : `${pickupTag}DURATION:${duration}|${routeTag}${multi}Payment: after_service`;
@@ -584,6 +597,12 @@ export default function OwnerRequestWalk() {
               <p className="text-xs font-bold text-ink-muted uppercase tracking-wider">Which dogs?</p>
               <p className="text-[10px] text-ink-muted">Pick up to {MAX_DOGS_PER_WALK} · +{Math.round(EXTRA_DOG_RATE * 100)}% per extra dog</p>
             </div>
+            {(inHeat.length > 0 || pregnantDogs.length > 0) && (
+              <div className="mb-3 rounded-xl px-3 py-2.5 bg-pink-50 border border-pink-200 text-[11px] text-pink-800 leading-relaxed">
+                {inHeat.length > 0 && <p><b>{inHeat.map(d => d.name).join(' & ')} {inHeat.length > 1 ? 'are' : 'is'} in heat.</b> You can still book. The walker will be told to keep {inHeat.length > 1 ? 'them' : 'her'} on a lead and away from other dogs{intactMales.length ? `, and away from ${intactMales.map(d => d.name).join(' & ')}` : ''}.</p>}
+                {pregnantDogs.length > 0 && <p className={inHeat.length ? 'mt-1' : ''}><b>{pregnantDogs.map(d => d.name).join(' & ')} {pregnantDogs.length > 1 ? 'are' : 'is'} pregnant.</b> The walker will keep the walk gentle.</p>}
+              </div>
+            )}
             <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
               {myDogs.map(dog => (
                 <button key={dog.id} onClick={() => toggleDog(dog.id)} aria-pressed={dogIds.includes(dog.id)}

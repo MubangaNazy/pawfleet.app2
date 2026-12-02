@@ -1,11 +1,14 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {
   format, addMonths, subMonths, startOfMonth, endOfMonth,
-  eachDayOfInterval, isSameDay, isSameMonth, isToday,
+  eachDayOfInterval, isSameDay, isSameMonth, isToday, addDays,
 } from 'date-fns';
+import { fetchCycleEvents, toDay, today as todayStr, type CycleEvent } from '../../lib/reproduction';
+import { buildMarks, highlights, fetchJournalDates, BAND_STYLE, DOT_STYLE, type JournalRow, type DayMarks, type BandKind } from '../../lib/careCalendar';
+import { Ring } from '../../components/pets/CycleCard';
 import {
   Clock, MapPin, MessageCircle, Navigation,
   ChevronLeft, ChevronRight, StickyNote, X, Check,
@@ -202,6 +205,17 @@ export default function OwnerSchedule() {
 
   const myWalks  = data.walks.filter(w => w.ownerId === currentUser?.id);
   const myDogs   = data.dogs.filter(d => d.ownerId === currentUser?.id);
+
+  /* Care calendar: heat, pregnancy, vet / vaccine / wash due dates, past walks */
+  const [cycleEvents, setCycleEvents] = useState<CycleEvent[]>([]);
+  const [journal, setJournal] = useState<JournalRow[]>([]);
+  const [dogFilter, setDogFilter] = useState<string>('all');
+  useEffect(() => {
+    if (!currentUser || myDogs.length === 0) return;
+    fetchCycleEvents(myDogs.map(d => d.id)).then(r => setCycleEvents(r.events));
+    fetchJournalDates(currentUser.id).then(setJournal);
+  }, [currentUser?.id, myDogs.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shownDogs = dogFilter === 'all' ? myDogs : myDogs.filter(d => d.id === dogFilter);
   const walkers  = data.users.filter(u => u.role === 'walker');
 
   /* Auto-select first dog when opening */
@@ -227,7 +241,17 @@ export default function OwnerSchedule() {
   const paddedDays: (Date | null)[] = [...Array(startPad).fill(null), ...days];
 
   const walksForDay = (date: Date) =>
-    myWalks.filter(w => isSameDay(new Date(w.scheduledDate), date));
+    myWalks.filter(w => isSameDay(new Date(w.scheduledDate), date) && (dogFilter === 'all' || w.dogId === dogFilter));
+
+  const marks = useMemo(() => buildMarks(shownDogs, cycleEvents, journal,
+    myWalks.filter(w => dogFilter === 'all' || w.dogId === dogFilter), toDay(addDays(monthStart, -7)), toDay(addDays(monthEnd, 7))),
+  [shownDogs, cycleEvents, journal, myWalks, dogFilter, monthStart.getTime()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cards = useMemo(() => highlights(shownDogs, cycleEvents,
+    buildMarks(shownDogs, cycleEvents, journal, [], todayStr(), toDay(addDays(new Date(), 60))), todayStr()),
+  [shownDogs, cycleEvents, journal]);
+  const BAND_ORDER: BandKind[] = ['fertile', 'heat', 'pregnancy', 'heat_predicted'];
+  const topBand = (m?: DayMarks) => m ? BAND_ORDER.find(k => m.bands.some(b => b.kind === k)) : undefined;
+  const dogName = (id: string) => myDogs.find(d => d.id === id)?.name || 'Your dog';
 
   const selectedDayWalks = selectedDate
     ? walksForDay(selectedDate).sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime())
@@ -597,6 +621,52 @@ export default function OwnerSchedule() {
           <p className="text-sm font-medium mt-1" style={{ color: '#5A8A70' }}>Pick a date to book a service</p>
         </div>
 
+        {/* Pet filter */}
+        {myDogs.length > 1 && (
+          <div className="flex gap-2 overflow-x-auto pb-1 -mt-1">
+            {[{ id: 'all', name: 'All pets' }, ...myDogs].map(d => (
+              <button key={d.id} type="button" onClick={() => setDogFilter(d.id)}
+                className={`px-3.5 h-8 rounded-full text-xs font-bold shrink-0 border transition-all ${dogFilter === d.id ? 'text-white border-transparent' : 'bg-white text-ink border-surface-border'}`}
+                style={dogFilter === d.id ? { background: '#1B4332' } : undefined}>{d.name}</button>
+            ))}
+          </div>
+        )}
+
+        {/* What's coming up for your pets (animated) */}
+        {cards.length > 0 && (
+          <div className="flex gap-3 overflow-x-auto pb-1 snap-x">
+            {cards.map((c, idx) => {
+              const tone = c.kind === 'pregnancy' ? { bg: 'linear-gradient(135deg,#ECFDF5,#DCFCE7)', ring: '#16A34A', icon: '🤰' }
+                : c.kind === 'heat' ? { bg: 'linear-gradient(135deg,#FDF2F8,#FCE7F3)', ring: '#DB2777', icon: '🩸' }
+                : c.kind === 'next_heat' ? { bg: 'linear-gradient(135deg,#FDF2F8,#FFF1F2)', ring: '#F472B6', icon: '🌸' }
+                : { bg: 'linear-gradient(135deg,#F5F3FF,#EDE9FE)', ring: '#7C3AED', icon: '🩺' };
+              return (
+                <button key={idx} type="button"
+                  onClick={() => {
+                    if (c.kind === 'vet_due' && c.day) navigate(`/owner/vet-booking?date=${c.day}&dog=${c.dogId}`);
+                    else navigate(`/owner/dogs/${c.dogId}`);
+                  }}
+                  className="snap-start shrink-0 w-[250px] rounded-2xl p-3.5 flex items-center gap-3 text-left border border-white shadow-sm active:scale-[0.98] transition-transform pf-card-in"
+                  style={{ background: tone.bg, animationDelay: `${idx * 80}ms` }}>
+                  {c.pct != null ? (
+                    <Ring pct={c.pct} color={tone.ring} size={58}><span className="text-lg">{tone.icon}</span></Ring>
+                  ) : (
+                    <div className="relative w-[58px] h-[58px] rounded-full bg-white flex items-center justify-center text-2xl shrink-0">
+                      <span className="absolute inset-0 rounded-full animate-ping opacity-20" style={{ background: tone.ring }} />
+                      {tone.icon}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-sm font-extrabold text-ink leading-tight">{c.title}</p>
+                    <p className="text-xs text-ink-muted mt-0.5">{c.sub}</p>
+                    {c.kind === 'vet_due' && <p className="text-[11px] font-bold mt-1" style={{ color: tone.ring }}>Book now →</p>}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {/* Calendar */}
         <div className="bg-white border border-surface-border rounded-2xl overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3 border-b border-surface-border">
@@ -634,6 +704,28 @@ export default function OwnerSchedule() {
                     : 'text-ink-muted'
                   }`}
                   style={isSel ? { background: '#1B4332' } : today ? { background: '#EBF5EF' } : {}}>
+                  {(() => {
+                    const m = marks.get(toDay(day));
+                    const b = topBand(m);
+                    const care = (m?.dots ?? []).filter(d => d.kind !== 'walked');
+                    const walked = (m?.dots ?? []).some(d => d.kind === 'walked');
+                    return (
+                      <>
+                        {b && !isSel && <span className="absolute inset-x-0 bottom-1 h-1.5 rounded-full pf-band" style={{ background: BAND_STYLE[b].bg }} />}
+                        {walked && !isSel && <span className="absolute top-0.5 left-1 text-[8px] opacity-70">🐾</span>}
+                        {care.length > 0 && (
+                          <span className="absolute top-0.5 right-0.5 flex">
+                            {care.slice(0, 2).map((d, j) => (
+                              <span key={j} className="relative flex w-2 h-2 -ml-0.5">
+                                {DOT_STYLE[d.kind].pulse && <span className="absolute inset-0 rounded-full animate-ping opacity-60" style={{ background: DOT_STYLE[d.kind].color }} />}
+                                <span className="relative w-2 h-2 rounded-full border border-white" style={{ background: DOT_STYLE[d.kind].color }} />
+                              </span>
+                            ))}
+                          </span>
+                        )}
+                      </>
+                    );
+                  })()}
                   <span className="text-xs font-semibold">{format(day, 'd')}</span>
                   {walks.length > 0 && (
                     <div className="flex gap-0.5">
@@ -664,6 +756,15 @@ export default function OwnerSchedule() {
               <div className="w-2 h-2 rounded-full bg-blue-400" />Groom
             </div>
           </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 pb-3 text-[10px] text-ink-muted">
+            {(['heat', 'fertile', 'heat_predicted', 'pregnancy'] as BandKind[]).map(k => (
+              <span key={k} className="flex items-center gap-1"><span className="w-4 h-1.5 rounded-full" style={{ background: BAND_STYLE[k].bg }} />{BAND_STYLE[k].label}</span>
+            ))}
+            {(['vet_due', 'vaccine_due', 'wash_due', 'due_date'] as const).map(k => (
+              <span key={k} className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: DOT_STYLE[k].color }} />{DOT_STYLE[k].label}</span>
+            ))}
+            <span className="flex items-center gap-1">🐾 Walked</span>
+          </div>
         </div>
 
         {/* Selected date */}
@@ -672,6 +773,45 @@ export default function OwnerSchedule() {
             <p className="text-xs font-bold text-ink-muted uppercase tracking-wider">
               {format(selectedDate, 'EEEE, MMMM d')}
             </p>
+            {(() => {
+              const m = marks.get(toDay(selectedDate));
+              const bandKinds = [...new Set((m?.bands ?? []).map(b => `${b.kind}:${b.dogId}`))];
+              const care = (m?.dots ?? []).filter(d => d.kind !== 'walked');
+              if (!bandKinds.length && !care.length) return null;
+              const future = toDay(selectedDate) >= todayStr();
+              return (
+                <div className="bg-white border border-surface-border rounded-2xl divide-y divide-surface-border overflow-hidden pf-card-in">
+                  {bandKinds.map(k => {
+                    const [kind, dogId] = k.split(':') as [BandKind, string];
+                    return (
+                      <button key={k} type="button" onClick={() => navigate(`/owner/dogs/${dogId}`)} className="w-full flex items-center gap-3 px-4 py-3 text-left">
+                        <span className="w-8 h-3 rounded-full shrink-0" style={{ background: BAND_STYLE[kind].bg }} />
+                        <span className="flex-1 text-sm text-ink"><b>{dogName(dogId)}</b> · {BAND_STYLE[kind].label}</span>
+                        <ChevronRight className="w-4 h-4 text-ink-muted" />
+                      </button>
+                    );
+                  })}
+                  {care.map((d, j) => (
+                    <div key={j} className="flex items-center gap-3 px-4 py-3">
+                      <span className="text-lg">{DOT_STYLE[d.kind].emoji}</span>
+                      <span className="flex-1 text-sm text-ink">{d.label}</span>
+                      {d.kind === 'vet_due' && future && (
+                        <button type="button" onClick={() => navigate(`/owner/vet-booking?date=${toDay(selectedDate)}&dog=${d.dogId}`)}
+                          className="px-3 h-8 rounded-lg text-xs font-bold text-white" style={{ background: '#7C3AED' }}>Book vet</button>
+                      )}
+                      {d.kind === 'vaccine_due' && future && (
+                        <button type="button" onClick={() => navigate(`/owner/vet-booking?date=${toDay(selectedDate)}&dog=${d.dogId}`)}
+                          className="px-3 h-8 rounded-lg text-xs font-bold text-white" style={{ background: '#BE185D' }}>Book</button>
+                      )}
+                      {d.kind === 'wash_due' && future && (
+                        <button type="button" onClick={() => navigate('/owner/grooming')}
+                          className="px-3 h-8 rounded-lg text-xs font-bold text-white" style={{ background: '#0F766E' }}>Book groom</button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
             {selectedDayWalks.length > 0 && selectedDayWalks.map(renderWalkCard)}
             {renderBookingPanel()}
           </div>

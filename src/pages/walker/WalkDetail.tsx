@@ -7,7 +7,7 @@ import {
   ArrowLeft, Calendar, Clock, DollarSign, User, Phone,
   CheckCircle2, XCircle, Play, Navigation, Scissors, Star, AlertCircle, MapPin, MessageCircle
 } from 'lucide-react';
-import { walkDogNames } from '../../lib/multiDog';
+import { walkDogIds, walkDogNames } from '../../lib/multiDog';
 import { useApp } from '../../context/AppContext';
 import { supabase } from '../../lib/supabase';
 import { addDeclinedWalk } from '../../components/ui/WalkRequestPopup';
@@ -268,11 +268,28 @@ export default function WalkerWalkDetail() {
           </div>
         </div>
 
+        {/* Safety: heat, pregnancy, intact males */}
+        {walk && (() => {
+          const notes = walk.notes ?? '';
+          const heat = notes.match(/HEAT:([^|]+)\|/)?.[1];
+          const preg = notes.match(/PREGNANT:([^|]+)\|/)?.[1];
+          const males = walkDogIds(walk).map(id => data.dogs.find(d => d.id === id)).filter(d => d && d.sex === 'male' && d.sterilised !== 'yes').map(d => d!.name);
+          if (!heat && !preg && males.length === 0) return null;
+          return (
+            <div className="rounded-2xl p-4 space-y-2 bg-pink-50 border border-pink-200">
+              <p className="text-xs font-extrabold text-pink-800 uppercase tracking-wide">Safety on this walk</p>
+              {heat && <p className="text-sm text-pink-900"><b>🩸 {heat.split(',').join(' & ')}: in heat.</b> Lead on at all times, keep away from other dogs, and don't stop where dogs gather.</p>}
+              {preg && <p className="text-sm text-pink-900"><b>🤰 {preg.split(',').join(' & ')}: pregnant.</b> Gentle pace, short walk, no jumping or rough play.</p>}
+              {males.length > 0 && <p className="text-sm text-pink-900"><b>♂ {males.join(' & ')}: intact male.</b> {heat ? 'Keep him apart from the female in heat.' : 'Keep on a lead near other dogs; may mark or pull toward females.'}</p>}
+            </div>
+          );
+        })()}
+
         {/* Notes */}
         {walk.notes && (
           <div className="bg-white rounded-2xl border border-surface-border p-4">
             <h3 className="text-xs font-semibold text-ink-muted uppercase tracking-wide mb-2">Notes</h3>
-            <p className="text-sm text-ink italic leading-relaxed whitespace-pre-line">"{walk.notes.split('\n').filter(l => !/^(VetId|ClinicGeo):/.test(l)).join('\n')}"</p>
+            <p className="text-sm text-ink italic leading-relaxed whitespace-pre-line">"{walk.notes.split('\n').filter(l => !/^(VetId|ClinicGeo):/.test(l)).join('\n').replace(/(HEAT|PREGNANT|DOGS):[^|]*\|/g, '')}"</p>
           </div>
         )}
 

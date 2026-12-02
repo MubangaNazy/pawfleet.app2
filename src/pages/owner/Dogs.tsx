@@ -3,8 +3,10 @@ import BreedPicker from '../../components/ui/BreedPicker';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { Camera, Plus, X, ArrowRight, Upload, ChevronDown, Search, Bath, Stethoscope, Dog as DogIcon } from 'lucide-react';
+import SexFields from '../../components/pets/SexFields';
 import PageTitle from '../../components/ui/PageTitle';
 import { useApp } from '../../context/AppContext';
+import type { Dog } from '../../types';
 import { Button } from '../../components/ui/Button';
 
 // ── Breed lists ──────────────────────────────────────────────
@@ -39,6 +41,7 @@ function AddDogModal({ onClose }: { onClose: () => void }) {
   const [ageValue, setAgeValue] = useState('');
   const [ageUnit, setAgeUnit] = useState<'years' | 'months'>('years');
   const [notes, setNotes] = useState('');
+  const [sexInfo, setSexInfo] = useState<{ sex: Dog['sex']; sterilised: Dog['sterilised'] }>({ sex: undefined, sterilised: undefined });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
@@ -52,6 +55,7 @@ function AddDogModal({ onClose }: { onClose: () => void }) {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser || !name.trim()) return;
+    if (!sexInfo.sex) { setSaveError('Please choose male or female.'); return; }
     setSaving(true);
     setSaveError('');
     const ageInYears = ageValue
@@ -66,6 +70,8 @@ function AddDogModal({ onClose }: { onClose: () => void }) {
       imageUrl: preview || undefined,
       healthLogs: [],
       animalType: 'dog',
+      sex: sexInfo.sex,
+      sterilised: sexInfo.sterilised ?? 'unknown',
     });
     if (result.error) {
       setSaving(false);
@@ -153,6 +159,9 @@ function AddDogModal({ onClose }: { onClose: () => void }) {
             <BreedPicker value={breed} onChange={setBreed} />
           </div>
 
+          {/* Sex + spayed / neutered */}
+          <SexFields sex={sexInfo.sex} sterilised={sexInfo.sterilised} onChange={setSexInfo} />
+
           {/* Age */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
@@ -191,7 +200,7 @@ function AddDogModal({ onClose }: { onClose: () => void }) {
             </div>
           )}
 
-          <button type="submit" disabled={saving || !name.trim()}
+          <button type="submit" disabled={saving || !name.trim() || !sexInfo.sex}
             className="w-full h-12 rounded-xl text-white font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
             style={{ background: 'linear-gradient(135deg, #1B4332, #2B8A50)' }}>
             {saving ? (
@@ -301,7 +310,7 @@ export default function OwnerDogs() {
                     <div className="absolute bottom-0 left-0 right-0 px-5 pb-4">
                       <div className="flex items-end justify-between">
                         <div>
-                          <h3 className="text-white font-extrabold text-2xl leading-tight">{dog.name}</h3>
+                          <h3 className="text-white font-extrabold text-2xl leading-tight">{dog.name} {dog.sex && <span className="text-lg align-middle" style={{ color: dog.sex === 'female' ? '#F9A8D4' : '#93C5FD' }}>{dog.sex === 'female' ? '♀' : '♂'}</span>}</h3>
                           {dog.breed && <p className="text-white/70 text-sm">{dog.breed}</p>}
                         </div>
                         {ageLabel && (
@@ -328,6 +337,12 @@ export default function OwnerDogs() {
                       </div>
                     ))}
                   </div>
+
+                  {!dog.sex && (
+                    <Link to={`/owner/dogs/${dog.id}`} className="mx-4 mt-3 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800">
+                      Add {dog.name}'s sex and spay status <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  )}
 
                   {/* Action row */}
                   <div className="px-4 py-3 flex gap-2">

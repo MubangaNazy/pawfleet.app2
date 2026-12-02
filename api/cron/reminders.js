@@ -201,6 +201,67 @@ export default async function handler(req, res) {
       }
     }
 
+    // ── 6. Heat and pregnancy reminders — once a day, around 09:00 Lusaka ──────
+    // Same rules as src/lib/reproduction.ts: pregnancy milestones by day since mating, and a heads-up
+    // ~3 days before a predicted heat (typical gap: 182 days, 270 for giant breeds).
+    {
+      summary.cycleReminders = 0;
+      const lusakaNow = new Date(now + 2 * 3600000);
+      if (lusakaNow.getUTCHours() === 9) {
+        const todayStr = lusakaNow.toISOString().slice(0, 10);
+        const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+        const [dogs, events, sentFor] = await Promise.all([
+          admin('/rest/v1/dogs?select=id,name,owner_id,breed,sex,sterilised&sex=eq.female'),
+          admin('/rest/v1/dog_cycle_events?select=id,dog_id,kind,start_date&order=start_date.desc'),
+          alreadySent('cycle_reminder', new Date(now - 400 * 24 * 3600000).toISOString(), 'cycleKey'),
+        ]);
+        const GIANT = /boerboel|mastiff|great dane|saint bernard|st\.? bernard|cane corso|anatolian|newfoundland|leonberger|wolfhound|bullmastiff|tibetan/i;
+        const MILESTONES = {
+          25: ['🩺 Time to confirm the pregnancy', 'A vet can confirm it by ultrasound from about now.'],
+          42: ['🍽️ Start increasing her food', 'Ask your vet about pregnancy food and smaller, more frequent meals.'],
+          45: ['📷 Puppy count X-ray', 'From about day 45 a vet X-ray can count the puppies.'],
+          55: ['📦 Prepare a whelping box', 'A quiet, warm, clean box she can stretch out in.'],
+          58: ['🌡️ Start checking her temperature', 'Twice a day. Below about 37.8 °C usually means labour within 24 hours.'],
+          63: ['🍼 Due date today', 'Most dogs give birth around now. Keep your vet\u2019s number handy.'],
+          68: ['⚠️ Overdue: call your vet', 'No puppies by day 68 needs a vet check today.'],
+        };
+        const evByDog = new Map();
+        (Array.isArray(events) ? events : []).forEach(e => {
+          if (!evByDog.has(e.dog_id)) evByDog.set(e.dog_id, []);
+          evByDog.get(e.dog_id).push(e);
+        });
+        for (const dog of (Array.isArray(dogs) ? dogs : [])) {
+          if (!dog.owner_id || dog.sterilised === 'yes') continue;
+          const evs = evByDog.get(String(dog.id)) || [];
+          const preg = evs.find(e => e.kind === 'pregnancy');
+          const ended = preg && evs.some(e => (e.kind === 'birth' || e.kind === 'pregnancy_end') && e.start_date >= preg.start_date);
+          if (preg && !ended) {
+            const day = dayDiff(preg.start_date, todayStr) + 1;
+            const m = MILESTONES[day];
+            const key = `${preg.id}:${day}`;
+            if (m && !sentFor.has(key)) {
+              await notify(dog.owner_id, 'cycle_reminder', `${dog.name} · day ${day}: ${m[0]}`, m[1], { cycleKey: key, dogId: dog.id, url: `/owner/dogs/${dog.id}` });
+              summary.cycleReminders++;
+            }
+            continue;
+          }
+          const heat = evs.find(e => e.kind === 'heat');
+          if (heat) {
+            const gap = GIANT.test(dog.breed || '') ? 270 : 182;
+            const expected = new Date(Date.parse(heat.start_date) + gap * 86400000).toISOString().slice(0, 10);
+            const inDays = dayDiff(todayStr, expected);
+            const key = `${heat.id}:next`;
+            if (inDays >= 0 && inDays <= 3 && !sentFor.has(key)) {
+              await notify(dog.owner_id, 'cycle_reminder', `🌸 ${dog.name}'s heat may start soon`,
+                `Her next heat is expected in about ${inDays || 'a few'} days. Keep her away from intact males and log it when it starts.`,
+                { cycleKey: key, dogId: dog.id, url: `/owner/dogs/${dog.id}` });
+              summary.cycleReminders++;
+            }
+          }
+        }
+      }
+    }
+
     return res.status(200).json({ ok: true, ...summary });
   } catch (err) {
     console.error('cron/reminders failed:', err);

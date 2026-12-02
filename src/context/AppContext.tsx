@@ -76,6 +76,8 @@ const toDog = (r: any): Dog => ({
   animalType: r.animal_type ?? 'dog',
   washIntervalDays: r.wash_interval_days ?? undefined,
   vetIntervalDays: r.vet_interval_days ?? undefined,
+  sex: r.sex ?? undefined,
+  sterilised: r.sterilised ?? undefined,
   healthLogs: (r.health_logs || []).map((hl: any) => ({
     date: hl.date, water: hl.water,
     foodMorning: hl.food_morning, foodEvening: hl.food_evening,
@@ -1396,6 +1398,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       id: newDog.id, name: dog.name, breed: dog.breed ?? null, age,
       owner_id: dog.ownerId, notes: notes ?? null,
       animal_type: dog.animalType ?? 'dog', image_url: null,
+      sex: dog.sex ?? null, sterilised: dog.sterilised ?? null,
     });
 
     const runInsert = async (r: ReturnType<typeof row>): Promise<any> => {
@@ -1448,6 +1451,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (updates.notes !== undefined) db.notes = updates.notes;
     if (updates.washIntervalDays !== undefined) db.wash_interval_days = updates.washIntervalDays;
     if (updates.vetIntervalDays !== undefined)  db.vet_interval_days = updates.vetIntervalDays;
+    if (updates.sex !== undefined)              db.sex = updates.sex;
+    if (updates.sterilised !== undefined)       db.sterilised = updates.sterilised;
     const save = async () => {
       if (updates.age !== undefined) {
         const { error } = await supabase.from('dogs').update({ ...db, age: updates.age }).eq('id', id);

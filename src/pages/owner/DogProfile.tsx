@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { Camera, ArrowLeft, Droplets, Coffee, Moon, CheckCircle, Activity } from 'lucide-react';
+import CycleCard from '../../components/pets/CycleCard';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../../components/ui/Badge';
 import { HealthLog } from '../../types';
@@ -125,7 +126,7 @@ export default function DogProfile() {
         <div className="absolute bottom-0 left-0 right-0 px-5 pb-4">
           <h1 className="text-2xl font-extrabold text-white tracking-tight">{dog.name}</h1>
           <p className="text-white/75 text-sm mt-0.5">
-            {[dog.breed, dog.age ? `${dog.age} yrs old` : null].filter(Boolean).join(' · ')}
+            {[dog.sex === 'female' ? '♀ Female' : dog.sex === 'male' ? '♂ Male' : null, dog.breed, dog.age ? `${dog.age} yrs old` : null].filter(Boolean).join(' · ')}
           </p>
         </div>
       </div>
@@ -167,6 +168,9 @@ export default function DogProfile() {
             <p className="text-sm text-ink-secondary leading-relaxed italic">"{dog.notes}"</p>
           </div>
         )}
+
+        {/* ── Sex, heat cycles and pregnancy ───── */}
+        <CycleCard dog={dog} />
 
         {/* ── Today's Care ───────────────────────── */}
         <div className="bg-white rounded-2xl overflow-hidden" style={{ boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>

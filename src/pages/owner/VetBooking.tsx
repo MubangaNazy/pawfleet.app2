@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Check, ChevronRight, ExternalLink, Loader2, MapPin, MessageCircle, Navigation, Phone, Pin as PinIcon, Search } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import LiveRouteMap, { MapMarker } from '../../components/map/LiveRouteMap';
@@ -62,7 +62,7 @@ export default function VetBooking() {
   const today     = new Date().toISOString().split('T')[0];
 
   const [heroSlide,       setHeroSlide]      = useState(0);
-  const [selectedPet,     setSelectedPet]    = useState(ownerPets[0]?.id ?? '');
+  const [selectedPet,     setSelectedPet]    = useState(() => { const p = new URLSearchParams(window.location.search).get('dog'); return p && ownerPets.some(x => x.id === p) ? p : ownerPets[0]?.id ?? ''; });
   const [serviceId,       setServiceId]      = useState('checkup');
   const [selectedClinic,  setSelectedClinic] = useState('');
   const [clinicSearch,    setClinicSearch]   = useState('');
@@ -72,7 +72,12 @@ export default function VetBooking() {
   const [showPinPicker,   setShowPinPicker]  = useState(false);
   const [isAggressive,    setIsAggressive]   = useState(false);
   const [needsTransport,  setNeedsTransport] = useState(false);
-  const [bookingDate,     setBookingDate]    = useState('');
+  // Opened from a "vet visit due" day on the Schedule calendar: that date (and pet) come pre-filled.
+  const [params] = useSearchParams();
+  const [bookingDate,     setBookingDate]    = useState(() => {
+    const d = params.get('date') || '';
+    return /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= new Date().toISOString().slice(0, 10) ? d : '';
+  });
   const [bookingTime,     setBookingTime]    = useState('09:00');
   const [submitting,      setSubmitting]     = useState(false);
   const [bookingError,    setBookingError]   = useState('');

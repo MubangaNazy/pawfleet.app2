@@ -7,9 +7,11 @@ import { useApp } from '../../context/AppContext';
 import { useShop, ShopProduct } from '../../context/ShopContext';
 import { supabase } from '../../lib/supabase';
 import type { Dog } from '../../types';
+import JournalOverview, { type Behaviour } from '../../components/pets/JournalOverview';
+import { prepareImage, uploadDataUrlToStorage } from '../../lib/image';
 
 // ── Types ──────────────────────────────────────────────────────
-type EntryType = 'note' | 'symptom' | 'vet_visit' | 'weight' | 'medication' | 'grooming' | 'vaccination';
+type EntryType = 'note' | 'symptom' | 'vet_visit' | 'weight' | 'medication' | 'grooming' | 'vaccination' | 'memory' | 'behaviour';
 
 interface HealthEntry {
   id: string;
@@ -19,6 +21,9 @@ interface HealthEntry {
   weightKg?: number;
   aiResponse?: string;
   dueDate?: string;
+  title?: string;
+  photoUrl?: string;
+  details?: Record<string, string>;
   createdAt: string;
 }
 
@@ -28,6 +33,9 @@ function toEntry(r: any): HealthEntry {
     weightKg: r.weight_kg != null ? Number(r.weight_kg) : undefined,
     aiResponse: r.ai_response ?? undefined,
     dueDate: r.due_date ?? undefined,
+    title: r.title ?? undefined,
+    photoUrl: r.photo_url ?? undefined,
+    details: r.details ?? undefined,
     createdAt: r.created_at,
   };
 }
@@ -57,6 +65,7 @@ async function getAIInsight(text: string, dogName?: string, context?: { breed?: 
 
 // ── Entry type config ──────────────────────────────────────────
 const ENTRY_TYPES: { value: EntryType; label: string; emoji: string; color: string; bg: string }[] = [
+  { value: 'memory',    label: 'Memory',       emoji: '📸', color: '#1B4332', bg: '#EBF5EF' },
   { value: 'note',      label: 'General Note', emoji: '📝', color: '#374151', bg: '#F3F4F6' },
   { value: 'symptom',   label: 'Symptom',      emoji: '🤒', color: '#B45309', bg: '#FEF3C7' },
   { value: 'vet_visit', label: 'Vet Visit',    emoji: '🩺', color: '#1D4ED8', bg: '#EFF6FF' },
@@ -64,6 +73,7 @@ const ENTRY_TYPES: { value: EntryType; label: string; emoji: string; color: stri
   { value: 'medication',label: 'Medication',   emoji: '💊', color: '#065F46', bg: '#ECFDF5' },
   { value: 'grooming',  label: 'Wash/Groom',   emoji: '🛁', color: '#0F766E', bg: '#F0FDFA' },
   { value: 'vaccination', label: 'Vaccination', emoji: '💉', color: '#BE185D', bg: '#FDF2F8' },
+  { value: 'behaviour', label: 'Behaviour',    emoji: '🐾', color: '#2B8A50', bg: '#F0FDF4' },
 ];
 
 // Plain keyword overlap between what was asked/answered and the shop's own catalogue — not an AI
@@ -128,6 +138,14 @@ export default function PetHealth() {
   const [addContent, setAddContent] = useState('');
   const [addWeight, setAddWeight] = useState('');
   const [addDueDate, setAddDueDate] = useState('');
+  const [addTitle, setAddTitle] = useState('');
+  const [addPhoto, setAddPhoto] = useState('');
+  const [addSaving, setAddSaving] = useState(false);
+  const [addError, setAddError] = useState('');
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const journalRef = useRef<HTMLDivElement>(null);
+  const remindersRef = useRef<HTMLDivElement>(null);
+  const openAdd = (type: EntryType) => { setAddType(type); setAddContent(''); setAddDueDate(''); setAddTitle(''); setAddPhoto(''); setAddError(''); setShowAddModal(true); };
   const [listening, setListening] = useState(false);
   const [dateFilter, setDateFilter] = useState<string | null>(null); // yyyy-mm-dd, or null = show all
   const [editingInterval, setEditingInterval] = useState<'wash' | 'vet' | null>(null);
@@ -260,27 +278,55 @@ export default function PetHealth() {
   };
 
   const addEntry = async () => {
-    if (!selectedDog || !currentUser || (!addContent.trim() && addType !== 'weight')) return;
+    if (!selectedDog || !currentUser || addSaving) return;
+    if (addType === 'memory' ? !addContent.trim() && !addTitle.trim() && !addPhoto : !addContent.trim() && addType !== 'weight') return;
+    const id = crypto.randomUUID();
+    setAddSaving(true);
+    setAddError('');
+    // Memories can carry a photo: upload it first so the journal row only stores a link.
+    let photoUrl: string | undefined;
+    if (addType === 'memory' && addPhoto) {
+      photoUrl = (await uploadDataUrlToStorage('pet-images', `journal/${id}.jpg`, addPhoto)) || undefined;
+      if (!photoUrl) { setAddSaving(false); setAddError('Could not upload the photo. Check your connection and try again.'); return; }
+    }
     const entry: HealthEntry = {
-      id: crypto.randomUUID(),
+      id,
       dogId: selectedDog.id,
       type: addType,
       content: addType === 'weight' ? `Weight recorded: ${addWeight} kg` : addContent.trim(),
       weightKg: addType === 'weight' ? parseFloat(addWeight) : undefined,
-      dueDate: addType !== 'weight' && addDueDate ? addDueDate : undefined,
+      dueDate: addType !== 'weight' && addType !== 'memory' && addDueDate ? addDueDate : undefined,
+      title: addType === 'memory' && addTitle.trim() ? addTitle.trim() : undefined,
+      photoUrl,
       createdAt: new Date().toISOString(),
     };
-    setEntries(prev => [entry, ...prev]);
-    setAddContent('');
-    setAddWeight('');
-    setAddDueDate('');
-    setAddType('note');
-    setShowAddModal(false);
     const { error } = await supabase.from('health_journal').insert({
       id: entry.id, dog_id: entry.dogId, owner_id: currentUser.id, type: entry.type,
-      content: entry.content, weight_kg: entry.weightKg ?? null, due_date: entry.dueDate ?? null,
+      content: entry.content || entry.title || 'Memory', weight_kg: entry.weightKg ?? null, due_date: entry.dueDate ?? null,
+      ...(entry.title ? { title: entry.title } : {}),
+      ...(entry.photoUrl ? { photo_url: entry.photoUrl } : {}),
     });
-    if (error) console.error('health_journal insert:', error);
+    setAddSaving(false);
+    if (error) { console.error('health_journal insert:', error); setAddError('Could not save. Please try again.'); return; }
+    setEntries(prev => [entry, ...prev]);
+    setAddContent(''); setAddWeight(''); setAddDueDate(''); setAddTitle(''); setAddPhoto('');
+    setAddType('note');
+    setShowAddModal(false);
+  };
+
+  const saveBehaviour = async (b: Behaviour): Promise<string | null> => {
+    if (!selectedDog || !currentUser) return 'Please log in again.';
+    const entry: HealthEntry = {
+      id: crypto.randomUUID(), dogId: selectedDog.id, type: 'behaviour',
+      content: `Energy ${b.energy.toLowerCase()}, appetite ${b.appetite.toLowerCase()}, mood ${b.mood.toLowerCase()}, sleep ${b.sleep.toLowerCase()}.`,
+      details: b, createdAt: new Date().toISOString(),
+    };
+    const { error } = await supabase.from('health_journal').insert({
+      id: entry.id, dog_id: entry.dogId, owner_id: currentUser.id, type: 'behaviour', content: entry.content, details: b,
+    });
+    if (error) { console.error('behaviour insert:', error); return 'Could not save. Please try again.'; }
+    setEntries(prev => [entry, ...prev]);
+    return null;
   };
 
   const deleteEntry = async (id: string) => {
@@ -384,29 +430,28 @@ export default function PetHealth() {
   );
 
   return (
-    <div className="min-h-screen pb-28" style={{ background: '#FAF8FD' }}>
+    <div className="min-h-screen pb-28" style={{ background: 'linear-gradient(180deg, #EEF6F0 0px, #F6FAF7 320px, #F6FAF7 100%)' }}>
 
       {/* Header */}
       <div className="max-w-lg mx-auto px-4 pt-5 space-y-4">
         <div className="flex items-center gap-3">
           <button onClick={() => navigate(-1)}
-            className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 bg-white border border-[#E6DEF5]">
+            className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 bg-white border border-[#E3EEE7]">
             <ArrowLeft className="w-4 h-4 text-ink" />
           </button>
           <div className="flex-1 min-w-0">
-            <h1 className="text-3xl font-extrabold italic"
-              style={{ background: 'linear-gradient(135deg, #4C1D95, #A78BFA)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
-              Pet Health
+            <h1 className="text-[30px] font-extrabold tracking-tight leading-tight" style={{ color: '#13301F' }}>
+              My Pets Journal
             </h1>
-            <p className="text-sm font-medium mt-0.5" style={{ color: '#8B6FC4' }}>Track vitals · journal · AI insights</p>
+            <p className="text-sm mt-0.5 text-ink-secondary">Everything about your furry friend, in one place.</p>
           </div>
           <button onClick={openShareModal}
-            className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 bg-white border border-[#E6DEF5]">
-            <Share2 className="w-4 h-4" style={{ color: '#6D28D9' }} />
+            className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 bg-white border border-[#E3EEE7]">
+            <Share2 className="w-4 h-4" style={{ color: '#1B4332' }} />
           </button>
-          <button onClick={() => { setAddType('note'); setAddContent(''); setAddDueDate(''); setShowAddModal(true); }}
+          <button onClick={() => openAdd('memory')} aria-label="Add entry"
             className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 text-white"
-            style={{ background: 'linear-gradient(135deg, #6D28D9, #8B5CF6)' }}>
+            style={{ background: 'linear-gradient(135deg, #1B4332, #2B8A50)' }}>
             <Plus className="w-4 h-4" />
           </button>
         </div>
@@ -418,8 +463,8 @@ export default function PetHealth() {
               <button key={dog.id} onClick={() => setSelectedDog(dog)}
                 className="flex items-center gap-2 px-3.5 py-2 rounded-2xl text-xs font-bold shrink-0 transition-all border-2"
                 style={selectedDog?.id === dog.id
-                  ? { background: 'linear-gradient(135deg, #6D28D9, #8B5CF6)', color: 'white', borderColor: 'transparent' }
-                  : { background: 'white', color: '#6D28D9', borderColor: '#E6DEF5' }}>
+                  ? { background: 'linear-gradient(135deg, #1B4332, #2B8A50)', color: 'white', borderColor: 'transparent' }
+                  : { background: 'white', color: '#1B4332', borderColor: '#DDE9E2' }}>
                 <DogIcon className="w-3.5 h-3.5" strokeWidth={2.2} />
                 {dog.name}
               </button>
@@ -427,9 +472,23 @@ export default function PetHealth() {
           </div>
         )}
 
+        {/* Pet card, tiles, vet appointment, behaviour, recent memories */}
+        {selectedDog && (
+          <JournalOverview
+            dog={selectedDog}
+            entries={dogEntries}
+            reminders={careReminders.map(r => ({ key: r.key, label: r.label, status: r.status, daysUntilDue: r.daysUntilDue }))}
+            walks={data.walks.filter(w => w.dogId === selectedDog.id || (w.notes ?? '').includes(selectedDog.id))}
+            onAdd={t => openAdd(t as EntryType)}
+            onSaveBehaviour={saveBehaviour}
+            onSeeAll={() => { setDateFilter(null); journalRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+            onSeeReminders={() => remindersRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          />
+        )}
+
         {/* Stats row */}
-        <div className="bg-white rounded-2xl shadow-sm border border-[#E6DEF5] p-4">
-          <p className="text-xs font-bold text-ink-muted uppercase tracking-wider mb-1">At a glance</p>
+        <div className="bg-white rounded-2xl shadow-sm border border-[#E3EEE7] p-4">
+          <p className="text-xs font-bold text-ink-muted uppercase tracking-wider mb-1">Vitals</p>
           <p className="text-[11px] text-ink-muted mb-3">Tap Weight or Last Vet to log one — Walks/week is tracked automatically</p>
           <div className="grid grid-cols-3 gap-2.5">
             {[
@@ -469,7 +528,7 @@ export default function PetHealth() {
         </button>
 
         {/* Week strip — tap a day to see that day's entries, tap again to show everything */}
-        <div className="bg-white rounded-2xl shadow-sm border border-[#E6DEF5] p-4">
+        <div className="bg-white rounded-2xl shadow-sm border border-[#E3EEE7] p-4">
           <SectionHeading icon={Calendar} title="This week" color="#6D28D9" bg="#F5F3FF"
             action={dateFilter && (
               <button onClick={() => setDateFilter(null)} className="text-xs font-bold text-primary shrink-0">Show all</button>
@@ -500,12 +559,12 @@ export default function PetHealth() {
         </div>
 
         {/* Journal */}
-        <div className="bg-white rounded-2xl shadow-sm border border-[#E6DEF5] p-4">
-          <SectionHeading icon={NotebookPen} title="Health Journal"
-            subtitle="Symptoms, vet visits, weight, medication — anything worth your vet knowing"
+        <div ref={journalRef} className="bg-white rounded-2xl shadow-sm border border-[#E3EEE7] p-4 scroll-mt-4">
+          <SectionHeading icon={NotebookPen} title="Journal"
+            subtitle="Memories, symptoms, vet visits, weight, medication: everything in one place"
             color="#7C3AED" bg="#F5F3FF"
             action={(
-              <button onClick={() => { setAddType('note'); setAddContent(''); setAddDueDate(''); setShowAddModal(true); }}
+              <button onClick={() => openAdd('memory')}
                 className="flex items-center gap-1 text-xs font-bold text-primary shrink-0">
                 <Plus className="w-3.5 h-3.5" /> Add
               </button>
@@ -521,8 +580,8 @@ export default function PetHealth() {
               <p className="font-bold text-ink mt-3 text-sm">Nothing logged yet</p>
               <p className="text-xs text-ink-muted mt-1 mb-4">Tap below to add your first note</p>
               <div className="flex flex-wrap justify-center gap-2">
-                {ENTRY_TYPES.filter(t => t.value !== 'weight').map(t => (
-                  <button key={t.value} onClick={() => { setAddType(t.value); setAddContent(''); setAddDueDate(''); setShowAddModal(true); }}
+                {ENTRY_TYPES.filter(t => t.value !== 'weight' && t.value !== 'behaviour').map(t => (
+                  <button key={t.value} onClick={() => openAdd(t.value)}
                     className="flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold border-2 transition-all"
                     style={{ borderColor: t.color, color: t.color, background: t.bg }}>
                     {t.emoji} {t.label}
@@ -551,7 +610,13 @@ export default function PetHealth() {
                           <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: conf.color }}>{conf.label}</span>
                           <span className="text-[10px] text-ink-muted ml-auto">{timeAgo(entry.createdAt)}</span>
                         </div>
-                        <p className="text-sm text-ink leading-relaxed">{entry.content}</p>
+                        {entry.title && <p className="text-sm font-extrabold text-ink">{entry.title}</p>}
+                        {entry.content && entry.content !== entry.title && <p className="text-sm text-ink leading-relaxed">{entry.content}</p>}
+                        {entry.photoUrl && (
+                          <a href={entry.photoUrl} target="_blank" rel="noopener noreferrer" className="block mt-2">
+                            <img src={entry.photoUrl} alt="" loading="lazy" className="w-full max-h-56 object-cover rounded-xl" />
+                          </a>
+                        )}
                         {entry.dueDate && (
                           <p className="text-[11px] font-semibold mt-1" style={{ color: '#BE185D' }}>
                             Next due: {new Date(entry.dueDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
@@ -576,7 +641,7 @@ export default function PetHealth() {
         </div>
 
         {/* Care Reminders — "last done" + "next due", colour-coded like a notification */}
-        <div className="bg-white rounded-2xl shadow-sm border border-[#E6DEF5] p-4">
+        <div ref={remindersRef} className="bg-white rounded-2xl shadow-sm border border-[#E3EEE7] p-4 scroll-mt-4">
           <SectionHeading icon={Bell} title="Care Reminders" subtitle="Last done, and when it's due again" color="#D97706" bg="#FFFBEB" />
           <div className="space-y-2">
             {careReminders.map(r => {
@@ -660,8 +725,8 @@ export default function PetHealth() {
         </div>
 
         {/* Other reminders — general guidance, not tracked against logged data */}
-        <div className="rounded-2xl overflow-hidden border border-[#E6DEF5] bg-white shadow-sm">
-          <div className="px-4 py-3 border-b border-[#E6DEF5] flex items-center gap-2.5">
+        <div className="rounded-2xl overflow-hidden border border-[#E3EEE7] bg-white shadow-sm">
+          <div className="px-4 py-3 border-b border-[#E3EEE7] flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style={{ background: '#ECFDF5' }}>
               <ClipboardList className="w-3.5 h-3.5" style={{ color: '#059669' }} strokeWidth={2} />
             </div>
@@ -708,7 +773,7 @@ export default function PetHealth() {
               <div>
                 <p className="text-[11px] font-bold text-ink-muted uppercase tracking-wide mb-2">What kind of entry?</p>
                 <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
-                  {ENTRY_TYPES.map(t => (
+                  {ENTRY_TYPES.filter(t => t.value !== 'behaviour').map(t => (
                     <button key={t.value} onClick={() => setAddType(t.value)}
                       className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0"
                       style={addType === t.value
@@ -729,8 +794,27 @@ export default function PetHealth() {
                 </div>
               ) : (
                 <div className="space-y-4">
+                  {addType === 'memory' && (
+                    <>
+                      <div>
+                        <p className="text-[11px] font-bold text-ink-muted uppercase tracking-wide mb-2">Title</p>
+                        <input value={addTitle} onChange={e => setAddTitle(e.target.value.slice(0, 60))} placeholder="e.g. Fun at the park!"
+                          className="w-full border border-surface-border rounded-2xl px-4 py-3.5 text-sm text-ink focus:outline-none focus:border-primary" />
+                      </div>
+                      <div>
+                        <p className="text-[11px] font-bold text-ink-muted uppercase tracking-wide mb-2">Photo (optional)</p>
+                        <button type="button" onClick={() => photoInputRef.current?.click()}
+                          className="w-full h-40 rounded-2xl border-2 border-dashed border-surface-border bg-[#F4F9F6] overflow-hidden flex items-center justify-center">
+                          {addPhoto ? <img src={addPhoto} alt="" className="w-full h-full object-cover" />
+                            : <span className="text-sm text-ink-muted">📷 Tap to add a photo</span>}
+                        </button>
+                        <input ref={photoInputRef} type="file" accept="image/*" className="hidden"
+                          onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; try { setAddPhoto(await prepareImage(f, { maxDim: 1280, quality: 0.8, maxBytes: 300_000 })); } catch { setAddError('That photo could not be read. Try another.'); } }} />
+                      </div>
+                    </>
+                  )}
                   <div>
-                    <p className="text-[11px] font-bold text-ink-muted uppercase tracking-wide mb-2">Details</p>
+                    <p className="text-[11px] font-bold text-ink-muted uppercase tracking-wide mb-2">{addType === 'memory' ? 'What happened?' : 'Details'}</p>
                     <p className="text-xs text-ink-muted mb-2">
                       {addType === 'symptom' && 'What are you noticing? (e.g. limping, not eating, scratching)'}
                       {addType === 'vet_visit' && 'What happened at the vet? Diagnosis, vaccines, anything prescribed'}
@@ -738,12 +822,13 @@ export default function PetHealth() {
                       {addType === 'grooming' && 'Anything about this wash/groom worth noting'}
                       {addType === 'vaccination' && 'Which vaccine? (e.g. Rabies booster)'}
                       {addType === 'note' && "Anything worth remembering about your pet's health"}
+                      {addType === 'memory' && 'A moment you want to remember (e.g. played fetch for an hour)'}
                     </p>
                     <textarea value={addContent} onChange={e => setAddContent(e.target.value)} rows={4}
                       placeholder="Write here…"
                       className="w-full border border-surface-border rounded-2xl px-4 py-3.5 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:border-primary resize-none" />
                   </div>
-                  <div>
+                  <div className={addType === 'memory' ? 'hidden' : ''}>
                     <p className="text-[11px] font-bold text-ink-muted uppercase tracking-wide mb-2">
                       {addType === 'vaccination' ? 'Next due date' : 'Remind me again on (optional)'}
                     </p>
@@ -754,11 +839,12 @@ export default function PetHealth() {
               )}
             </div>
             <div className="p-6 pt-0 shrink-0">
+              {addError && <p className="text-xs text-red-600 mb-2 text-center">{addError}</p>}
               <button onClick={addEntry}
-                disabled={addType === 'weight' ? !addWeight : !addContent.trim()}
+                disabled={addSaving || (addType === 'weight' ? !addWeight : addType === 'memory' ? !(addContent.trim() || addTitle.trim() || addPhoto) : !addContent.trim())}
                 className="w-full py-3.5 rounded-2xl text-white font-bold text-sm disabled:opacity-40"
-                style={{ background: 'linear-gradient(135deg, #6D28D9, #8B5CF6)' }}>
-                Save
+                style={{ background: 'linear-gradient(135deg, #1B4332, #2B8A50)' }}>
+                {addSaving ? 'Saving…' : 'Save'}
               </button>
             </div>
           </div>

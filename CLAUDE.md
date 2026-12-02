@@ -153,6 +153,10 @@ See `docs/REALIGNMENT.md` for the diagnosis, system map and two-phone test.
 - Dog Walking and Dog Care plans: `pages/owner/PlanCheckout.tsx` (`/owner/plans/:planId/checkout?option=`). Walking: 12 (3 chosen weekdays) or 20 (Mon-Fri) walks over 4 weeks, +50% per extra dog. Dog care recurring: 12 drop-ins (3 weekdays); vacation: dates x 1-3 visits a day (max 60, tagged `ONEOFF|`, no renewal), +25% per extra dog. Same PLAN tags; payment kind `plan` (alias of `groom_plan`). Care notes must not contain keys/door codes (shared in chat after acceptance).
 - Grooming price: a chosen groomer's `pricing.grooming` = their Full Groom price, other home packages scale from it; no groomer chosen = standard package prices.
 
+## My Pets Journal (2026-12-03)
+- Pet Health is now "My Pets Journal" (green). Top section `components/pets/JournalOverview.tsx`: pet card with health badge (symptom in 7 days / vet or vaccine overdue / poor behaviour = amber), tiles (next vet visit from a real VET BOOKING or the vet due date, recent behaviour, upcoming reminders, entry count), upcoming vet appointment, daily behaviour (energy/appetite/mood/sleep), recent entries, "Create a new memory".
+- New journal types `memory` (title + photo in `pet-images/journal/<id>.jpg`) and `behaviour` (`details` jsonb). `20261203_journal_memories.sql` adds `title`, `photo_url`, `details` and widens the type check.
+
 ## Pending / Known Issues
 - [ ] iOS: needs a Mac + an **active** Apple Developer account ($99/yr) before `npx cap add ios` + Xcode work can start
 - [ ] WhatsApp OTP: needs the owner to set up a WhatsApp Business API account first
@@ -179,6 +183,7 @@ Source of truth is `supabase/migrations/*.sql`, run manually in the Supabase SQL
 - `20261128_admin_sections.sql` — users.applications, shop_payouts, trails + trigger
 - `20261202_dog_sex_cycles.sql` — dogs.sex / sterilised, dog_cycle_events
 - `20261202_walk_payments.sql` — walks.paid_at / payment_method / payment_reference (prepaid plans)
+- `20261203_journal_memories.sql` — health_journal title / photo_url / details, memory + behaviour types
 
 When adding a new one: write the file, tell the owner the exact SQL to paste into the SQL Editor, and don't assume it's applied until they confirm (there's no automated way to run it from here).
 

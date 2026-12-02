@@ -527,6 +527,23 @@ export default function PetHealth() {
             onSaveBehaviour={saveBehaviour}
             onSeeAll={() => { setDateFilter(null); journalRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
             onSeeReminders={() => remindersRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            afterPetCard={(
+              <button onClick={() => setShowAIModal(true)}
+                className="w-full relative rounded-2xl overflow-hidden text-left active:scale-[0.98] transition-transform"
+                style={{ background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)', boxShadow: '0 8px 22px rgba(15,23,42,0.25)' }}>
+                <div className="relative flex items-center gap-3 px-4 py-3">
+                  <div className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+                    style={{ background: 'linear-gradient(135deg, #6D28D9, #8B5CF6)', boxShadow: '0 4px 12px rgba(109,40,217,0.5)' }}>
+                    <Bot className="w-5 h-5 text-white" strokeWidth={1.9} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-white font-extrabold text-sm">Ask the AI Health Assistant</p>
+                    <p className="text-white/60 text-[11px] mt-0.5">Describe what {selectedDog.name} is doing · get guidance in seconds</p>
+                  </div>
+                  <span className="px-3 h-8 rounded-full bg-white/10 text-white text-xs font-bold flex items-center gap-1 shrink-0"><Sparkles className="w-3.5 h-3.5" /> Ask</span>
+                </div>
+              </button>
+            )}
           />
         )}
 
@@ -550,26 +567,6 @@ export default function PetHealth() {
             ))}
           </div>
         </div>
-
-        {/* AI Health Assistant card */}
-        <button onClick={() => setShowAIModal(true)}
-          className="w-full relative rounded-3xl overflow-hidden text-left active:scale-[0.98] transition-transform"
-          style={{ background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)', boxShadow: '0 8px 24px rgba(0,0,0,0.25)' }}>
-          <div className="absolute inset-0 opacity-10">
-            <div style={{ position: 'absolute', top: -20, right: -20, width: 120, height: 120, borderRadius: '50%', background: '#A78BFA' }} />
-          </div>
-          <div className="relative flex items-center gap-4 px-5 py-4">
-            <div className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
-              style={{ background: 'linear-gradient(135deg, #6D28D9, #8B5CF6)', boxShadow: '0 4px 12px rgba(109,40,217,0.5)' }}>
-              <Bot className="w-6 h-6 text-white" strokeWidth={1.75} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-white font-extrabold text-sm">AI Health Assistant</p>
-              <p className="text-white/50 text-[11px] mt-0.5">Describe symptoms · get instant guidance</p>
-            </div>
-            <ChevronRight className="w-5 h-5 text-white/30 shrink-0" />
-          </div>
-        </button>
 
         {/* Journal calendar: what was logged each day; add entries, voice memos and behaviour to any day */}
         <JournalCalendar
@@ -779,6 +776,15 @@ export default function PetHealth() {
         </div>
 
       </div>
+
+      {/* Always-visible AI shortcut */}
+      {selectedDog && !showAIModal && (
+        <button type="button" onClick={() => setShowAIModal(true)} aria-label="Ask the AI Health Assistant"
+          className="fixed above-nav right-4 z-40 h-12 pl-3.5 pr-4 rounded-full text-white text-sm font-extrabold flex items-center gap-2 active:scale-95 transition-transform"
+          style={{ background: 'linear-gradient(135deg, #6D28D9, #8B5CF6)', boxShadow: '0 10px 24px rgba(109,40,217,0.45)' }}>
+          <Sparkles className="w-[18px] h-[18px]" /> Ask AI
+        </button>
+      )}
 
       {showVoice && selectedDog && (
         <VoiceMemoSheet dogName={selectedDog.name} dayLabel={dayLabelFor(entryDay)} onClose={() => setShowVoice(false)} onSave={saveVoiceMemo} />

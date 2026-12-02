@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { CalendarDays, HeartPulse, Syringe, BookHeart, ChevronRight, Check, CalendarCheck, Info, BarChart3, Zap, Utensils, Smile, BedDouble, Camera, Plus, X, PawPrint, AlertTriangle, Mic } from 'lucide-react';
@@ -36,7 +36,7 @@ const dayText = (iso: string) => {
   return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : format(d, 'd MMM');
 };
 
-export default function JournalOverview({ dog, entries, reminders, walks, onAdd, onSaveBehaviour, onSeeAll, onSeeReminders }: {
+export default function JournalOverview({ dog, entries, reminders, walks, onAdd, onSaveBehaviour, onSeeAll, onSeeReminders, afterPetCard }: {
   dog: Dog;
   entries: JournalEntryLite[];
   reminders: ReminderLite[];
@@ -45,6 +45,8 @@ export default function JournalOverview({ dog, entries, reminders, walks, onAdd,
   onSaveBehaviour: (b: Behaviour) => Promise<string | null>;
   onSeeAll: () => void;
   onSeeReminders: () => void;
+  /** Shown right under the pet card (the AI assistant), so it is visible without scrolling. */
+  afterPetCard?: ReactNode;
 }) {
   const navigate = useNavigate();
   const [showBehaviour, setShowBehaviour] = useState(false);
@@ -104,6 +106,8 @@ export default function JournalOverview({ dog, entries, reminders, walks, onAdd,
           </span>
         </div>
       </div>
+
+      {afterPetCard}
 
       {/* Four tiles */}
       <div className="grid grid-cols-2 gap-3">

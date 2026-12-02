@@ -32,15 +32,17 @@ export default function OwnerRequestWalk() {
   const initialDuration = DURATIONS.includes(urlDuration) ? urlDuration : 30;
 
   // Up to 3 dogs on one walk; the first one is the walk's main dog.
-  const [dogIds, setDogIds] = useState<string[]>([]);
+  const [dogIds, setDogIds] = useState<string[]>(() => (searchParams.get('dogs') ?? '').split(',').filter(Boolean).slice(0, MAX_DOGS_PER_WALK));
   const dogId = dogIds[0] ?? '';
   const dogCount = Math.max(1, dogIds.length);
   const toggleDog = (id: string) => setDogIds(prev =>
     prev.includes(id) ? prev.filter(x => x !== id) : prev.length >= MAX_DOGS_PER_WALK ? prev : [...prev, id]);
-  const [schedDate, setSchedDate] = useState(todayStr());
+  // Opened from the Schedule calendar: that day (as a scheduled walk) and those dogs come pre-filled.
+  const urlDate = /^\d{4}-\d{2}-\d{2}$/.test(searchParams.get('date') ?? '') && (searchParams.get('date') ?? '') > todayStr() ? searchParams.get('date')! : '';
+  const [schedDate, setSchedDate] = useState(urlDate || todayStr());
   const [schedTime, setSchedTime] = useState('09:00');
   const [duration, setDuration] = useState(initialDuration);
-  const [isInstant, setIsInstant] = useState(true);
+  const [isInstant, setIsInstant] = useState(!urlDate);
   const [addGrooming, setAddGrooming] = useState(false);
   const urlWalkerId = searchParams.get('walker') ?? '';
   const [selectedWalkerId, setSelectedWalkerId] = useState(urlWalkerId);

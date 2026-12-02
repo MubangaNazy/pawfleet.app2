@@ -30,7 +30,7 @@ export default function HomeGrooming() {
   const myDogs = data.dogs.filter(d => d.ownerId === currentUser?.id);
 
   // Several dogs can be groomed in one visit; each dog is charged the package price.
-  const [dogIds, setDogIds]     = useState<string[]>(myDogs[0] ? [myDogs[0].id] : []);
+  const [dogIds, setDogIds]     = useState<string[]>(() => { const many = (params.get('dogs') ?? '').split(',').filter(id => myDogs.some(d => d.id === id)).slice(0, MAX_GROOM_DOGS); return many.length ? many : myDogs[0] ? [myDogs[0].id] : []; });
   const dogId = dogIds[0] ?? '';
   const dogCount = Math.max(1, dogIds.length);
   const toggleDog = (id: string) => setDogIds(prev =>
@@ -38,7 +38,7 @@ export default function HomeGrooming() {
   useEffect(() => { if (!dogIds.length && myDogs[0]) setDogIds([myDogs[0].id]); }, [myDogs.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const [pkg, setPkg]           = useState(() => PACKAGES.some(p => p.id === params.get('package')) ? params.get('package')! : 'full_groom');
   const [plan, setPlan]         = useState<PlanId | ''>(() => GROOM_PLANS.some(p => p.id === params.get('plan')) ? (params.get('plan') as PlanId) : '');
-  const [date, setDate]         = useState(todayStr());
+  const [date, setDate]         = useState(() => { const d = params.get('date') ?? ''; return /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= todayStr() ? d : todayStr(); });
   const [time, setTime]         = useState('10:00');
   const [address, setAddress]   = useState('');
   const [coords, setCoords]     = useState<LatLng | null>(null);

@@ -64,7 +64,7 @@ export default function VetBooking() {
 
   const [heroSlide,       setHeroSlide]      = useState(0);
   // Several pets can go to the same appointment; the clinic fee is per pet.
-  const [selectedPets,    setSelectedPets]   = useState<string[]>(() => { const p = new URLSearchParams(window.location.search).get('dog'); const first = p && ownerPets.some(x => x.id === p) ? p : ownerPets[0]?.id; return first ? [first] : []; });
+  const [selectedPets,    setSelectedPets]   = useState<string[]>(() => { const q = new URLSearchParams(window.location.search); const many = (q.get('dogs') ?? '').split(',').filter(id => ownerPets.some(x => x.id === id)).slice(0, 4); if (many.length) return many; const p = q.get('dog'); const first = p && ownerPets.some(x => x.id === p) ? p : ownerPets[0]?.id; return first ? [first] : []; });
   const selectedPet = selectedPets[0] ?? '';
   const petCount = Math.max(1, selectedPets.length);
   const togglePet = (id: string) => setSelectedPets(prev => prev.includes(id) ? prev.filter(x => x !== id) : prev.length >= 4 ? prev : [...prev, id]);

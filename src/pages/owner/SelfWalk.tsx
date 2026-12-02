@@ -49,7 +49,14 @@ export default function SelfWalk() {
   const savedRef = useRef(false);
 
   const [phase, setPhase] = useState<Phase>('select');
-  const [selectedDog, setSelectedDog] = useState<Dog | null>(myDogs[0] ?? null);
+  // Walk one dog or several together. The first chosen dog leads (photo, voice); every dog gets the walk in its history.
+  const [selectedIds, setSelectedIds] = useState<string[]>(myDogs[0] ? [myDogs[0].id] : []);
+  const selectedDogs = selectedIds.map(id => myDogs.find(d => d.id === id)).filter(Boolean) as Dog[];
+  const selectedDog: Dog | null = selectedDogs[0] ?? null;
+  const dogsLabel = selectedDogs.length === 0 ? 'your dog'
+    : selectedDogs.length === 1 ? selectedDogs[0].name
+    : `${selectedDogs.slice(0, -1).map(d => d.name).join(', ')} & ${selectedDogs[selectedDogs.length - 1].name}`;
+  const toggleDog = (id: string) => setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   const [elapsed, setElapsed] = useState(0);
   const [distanceM, setDistanceM] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -78,7 +85,7 @@ export default function SelfWalk() {
   const wakeRef    = useRef<WakeLockSentinel | null>(null);
 
   // The dog list arrives a moment after the page: pick the first one when it does.
-  useEffect(() => { if (!selectedDog && myDogs[0]) setSelectedDog(myDogs[0]); }, [myDogs.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!selectedIds.length && myDogs[0]) setSelectedIds([myDogs[0].id]); }, [myDogs.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const posKey = loc.pos ? `${loc.pos[0].toFixed(3)},${loc.pos[1].toFixed(3)}` : '';
 
@@ -104,7 +111,7 @@ export default function SelfWalk() {
     voice: voiceOn && voiceSupported(),
     mode: 'loop',
     sessionKey,
-    startText: `Starting your ${minutes} minute walk with ${selectedDog?.name ?? 'your dog'}.`,
+    startText: `Starting your ${minutes} minute walk with ${dogsLabel}.`,
     onRoute: setActiveRoute,
   });
 
@@ -185,8 +192,8 @@ export default function SelfWalk() {
       const cal = Math.round(distRef.current / 1000 * 4.5 + 1);
       const endISO = new Date().toISOString();
       const startISO = new Date(Date.now() - elapsed * 1000).toISOString();
-      createWalk({
-        dogId: selectedDog.id,
+      selectedDogs.forEach(dog => createWalk({
+        dogId: dog.id,
         ownerId: currentUser.id,
         status: 'completed',
         scheduledDate: endISO,
@@ -196,8 +203,8 @@ export default function SelfWalk() {
         price: 0,
         walkerEarning: 0,
         routePoints: trail.length > 1 ? trail : undefined,
-        notes: `SELF_WALK:distance=${Math.round(distRef.current)},calories=${cal}`,
-      });
+        notes: `SELF_WALK:distance=${Math.round(distRef.current)},calories=${cal}${selectedDogs.length > 1 ? `|DOGS:${selectedIds.join(',')}|` : ''}`,
+      }));
     }
   };
 
@@ -302,12 +309,15 @@ export default function SelfWalk() {
             <>
               {/* Dog selector */}
               <div>
-                <p className="text-xs font-bold text-ink-muted uppercase tracking-wider mb-2.5">Who are you walking with?</p>
+                <div className="flex items-baseline justify-between mb-2.5 gap-2">
+                  <p className="text-xs font-bold text-ink-muted uppercase tracking-wider">Who are you walking with?</p>
+                  {myDogs.length > 1 && <p className="text-[10px] text-ink-muted">Tap to add more dogs</p>}
+                </div>
                 <div className="space-y-2">
                   {myDogs.map(dog => {
-                    const on = selectedDog?.id === dog.id;
+                    const on = selectedIds.includes(dog.id);
                     return (
-                      <button key={dog.id} type="button" onClick={() => setSelectedDog(dog)}
+                      <button key={dog.id} type="button" onClick={() => toggleDog(dog.id)} aria-pressed={on}
                         className={`w-full flex items-center gap-4 p-3.5 rounded-2xl border-2 text-left transition-all bg-white ${on ? 'border-primary' : 'border-surface-border hover:border-primary/30'}`}
                         style={on ? { boxShadow: '0 0 0 3px rgba(43,138,80,0.12)' } : {}}>
                         <div className="w-14 h-14 rounded-2xl overflow-hidden shrink-0 flex items-center justify-center text-2xl"
@@ -482,7 +492,7 @@ export default function SelfWalk() {
             <p className="text-white/60 text-xs font-bold uppercase tracking-widest">
               {paused ? '⏸ Paused' : '🟢 In Progress'}
             </p>
-            {selectedDog && <p className="text-white font-bold text-sm mt-0.5">{selectedDog.name}</p>}
+            {selectedDog && <p className="text-white font-bold text-sm mt-0.5">{dogsLabel}</p>}
           </div>
           <div className="w-10 flex items-center justify-end">
             <MapIcon className="w-5 h-5 text-green-400/60" />
@@ -594,7 +604,7 @@ export default function SelfWalk() {
         <div className="absolute bottom-0 left-0 right-0 px-5 pb-6 text-center">
           <p className="text-white/60 text-sm font-semibold mb-1">Walk complete!</p>
           <p className="text-white text-2xl font-extrabold">
-            {selectedDog?.name ?? 'Your dog'} did great 🐾
+            {selectedDogs.length ? dogsLabel : 'Your dog'} did great 🐾
           </p>
         </div>
       </div>
@@ -643,8 +653,8 @@ export default function SelfWalk() {
         <p className="text-xs font-bold text-ink-muted uppercase tracking-wider mb-1">Great job! 🎉</p>
         {[
           distanceM >= 1000
-            ? `You walked over ${Math.floor(distanceM / 1000)} km with ${selectedDog?.name ?? 'your dog'}!`
-            : `Every walk counts — ${selectedDog?.name ?? 'your dog'} loved it!`,
+            ? `You walked over ${Math.floor(distanceM / 1000)} km with ${dogsLabel}!`
+            : `Every walk counts — ${dogsLabel} loved it!`,
           'Daily walks improve your dog\'s mental health and behaviour.',
           'Book a professional walker for longer or midday walks.',
         ].map(tip => (

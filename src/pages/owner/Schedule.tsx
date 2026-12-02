@@ -448,7 +448,7 @@ export default function OwnerSchedule() {
         </div>
         {myDogs.length > 1 && selDogs.length > 1 && (
           <p className="text-[10px] text-ink-muted mt-1.5">
-            {selDogs.length} separate bookings will be created
+            All {selDogs.length} go in one booking
           </p>
         )}
       </div>
@@ -525,86 +525,26 @@ export default function OwnerSchedule() {
           })}
         </div>
 
-        {/* Step 2 — Walk */}
-        {selService === 'walk' && (
+        {/* Step 2 — pick the dogs, then continue in the full booking screen with this date filled in */}
+        {selService && (
           <div className="p-4 space-y-3">
-            <p className="text-sm text-ink-secondary">
-              We'll find a walker available on <strong>{format(selectedDate, 'MMMM d')}</strong>.
-            </p>
-            <Link to="/owner/request"
-              className="flex items-center justify-center gap-2 w-full py-3.5 rounded-2xl font-bold text-sm text-white"
-              style={{ background: '#1B4332' }}>
-              🦮 Find a Walker
-            </Link>
-          </div>
-        )}
-
-        {/* Step 2 — Vet: map + clinic list */}
-        {selService === 'vet' && (
-          <VetMapPicker selected={selClinic} onSelect={setSelClinic} />
-        )}
-
-        {/* Step 2 — Groom: available groomers */}
-        {selService === 'groom' && (
-          <div>
-            <div className="px-4 py-3 border-b border-surface-border bg-surface-secondary/40">
-              <p className="text-xs font-bold text-ink-muted uppercase tracking-wider">Available Groomers</p>
-            </div>
-            {walkers.length === 0 ? (
-              <p className="text-sm text-ink-muted px-4 py-4">No groomers available right now.</p>
-            ) : (
-              <div className="divide-y divide-surface-border">
-                {walkers.slice(0, 5).map((w, i) => {
-                  const active = selGroomer === w.id;
-                  const ratings = ['4.9', '5.0', '4.8', '4.9', '4.7'];
-                  const initials = w.name.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase();
-                  return (
-                    <button key={w.id} type="button"
-                      onClick={() => setSelGroomer(w.id)}
-                      className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-surface-hover transition-all"
-                      style={active ? { background: '#EFF6FF' } : {}}>
-                      <div className="w-10 h-10 rounded-2xl overflow-hidden flex items-center justify-center text-white font-bold text-sm shrink-0"
-                        style={{ background: active ? '#0891B2' : '#1B4332' }}>
-                        {w.imageUrl
-                          ? <img src={w.imageUrl} alt={w.name} className="w-full h-full object-cover" />
-                          : initials}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-bold text-ink">{w.name}</p>
-                        <div className="flex items-center gap-1 mt-0.5">
-                          <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                          <span className="text-xs text-ink-muted">{ratings[i % ratings.length]} · Professional groomer</span>
-                        </div>
-                      </div>
-                      {active
-                        ? <CheckCircle className="w-4 h-4 shrink-0" style={{ color: '#0891B2' }} />
-                        : <div className="w-4 h-4 rounded-full border-2 border-surface-border shrink-0" />}
-                    </button>
-                  );
-                })}
-              </div>
+            {renderDogPicker()}
+            {myDogs.length > 0 && (
+              <button type="button" disabled={selDogs.length === 0}
+                onClick={() => {
+                  const day = format(selectedDate, 'yyyy-MM-dd');
+                  const q = `date=${day}&dogs=${selDogs.join(',')}`;
+                  navigate(selService === 'walk' ? `/owner/request?${q}` : selService === 'vet' ? `/owner/vet-booking?${q}` : `/owner/grooming?${q}`);
+                }}
+                className="w-full py-3.5 rounded-2xl font-bold text-sm text-white flex items-center justify-center gap-2 disabled:opacity-60"
+                style={{ background: 'linear-gradient(135deg, #1B4332, #2B8A50)' }}>
+                <Calendar className="w-4 h-4" />
+                Continue: {selService === 'walk' ? 'book a walk' : selService === 'vet' ? 'book the vet' : 'book grooming'} on {format(selectedDate, 'd MMM')}
+              </button>
             )}
+            <p className="text-[11px] text-ink-muted text-center">You'll choose the time, {selService === 'vet' ? 'clinic' : selService === 'groom' ? 'groomer' : 'walker'} and see the price next.</p>
           </div>
         )}
-
-        {/* Step 3 — Dog picker + Schedule Now (for vet/groom after provider selected) */}
-        {(selService === 'vet' && selClinic !== null) ||
-         (selService === 'groom' && selGroomer !== null)
-          ? (
-            <div className="p-4 space-y-3 border-t border-surface-border">
-              {renderDogPicker()}
-              {myDogs.length > 0 && (
-                <button type="button" onClick={handleScheduleNow}
-                  disabled={booking || selDogs.length === 0}
-                  className="w-full py-3.5 rounded-2xl font-bold text-sm text-white flex items-center justify-center gap-2 disabled:opacity-60"
-                  style={{ background: 'linear-gradient(135deg, #1B4332, #2B8A50)' }}>
-                  {booking
-                    ? <><div className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" /> Scheduling…</>
-                    : <><Calendar className="w-4 h-4" /> Schedule Now{selDogs.length > 1 ? ` (${selDogs.length} pets)` : ''}</>}
-                </button>
-              )}
-            </div>
-          ) : null}
       </div>
     );
   };

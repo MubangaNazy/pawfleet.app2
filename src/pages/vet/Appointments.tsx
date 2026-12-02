@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { Search, CheckCircle2, Clock, XCircle } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { walkDogNames } from '../../lib/multiDog';
 import { isVetBookingFor } from '../../lib/vet';
 
 type Filter = 'all' | 'pending' | 'completed' | 'cancelled';
@@ -113,7 +114,7 @@ export default function VetAppointments() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-sm font-bold text-ink">{pet?.name ?? 'Unknown'}</p>
+                      <p className="text-sm font-bold text-ink">{walkDogNames(walk, data.dogs, 'Unknown')}</p>
                       <span className="flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full"
                         style={{ color: meta.color, background: meta.bg }}>
                         {meta.icon} {meta.label}

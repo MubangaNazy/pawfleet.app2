@@ -9,20 +9,33 @@ import GroomIllustration from '../../components/ui/GroomIllustrations';
 import { geocodeAddress, reverseGeocode } from '../../lib/geocode';
 import { LatLng, formatKm, haversineKm, isValidCoord } from '../../lib/geo';
 import { GROOM_PACKAGES as PACKAGES, GROOM_PLANS, planPrice, type PlanId } from '../../lib/groomingPackages';
+import { dogsTag } from '../../lib/multiDog';
+import PaymentModal from '../../components/ui/PaymentModal';
+
+const MAX_GROOM_DOGS = 4;
+const addDaysStr = (d: string, n: number) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+const niceDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
 const todayStr = () => new Date().toISOString().slice(0, 10);
 
 const SEDATION_FEE = 180;
 
 export default function HomeGrooming() {
-  const { currentUser, data, createWalkAsync } = useApp();
+  const { currentUser, data, createWalkAsync, updateWalk } = useApp();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const live = useWalkersLive(currentUser?.id);
 
   const myDogs = data.dogs.filter(d => d.ownerId === currentUser?.id);
 
-  const [dogId, setDogId]       = useState(myDogs[0]?.id ?? '');
+  // Several dogs can be groomed in one visit; each dog is charged the package price.
+  const [dogIds, setDogIds]     = useState<string[]>(myDogs[0] ? [myDogs[0].id] : []);
+  const dogId = dogIds[0] ?? '';
+  const dogCount = Math.max(1, dogIds.length);
+  const toggleDog = (id: string) => setDogIds(prev =>
+    prev.includes(id) ? prev.filter(x => x !== id) : prev.length >= MAX_GROOM_DOGS ? prev : [...prev, id]);
+  useEffect(() => { if (!dogIds.length && myDogs[0]) setDogIds([myDogs[0].id]); }, [myDogs.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const [pkg, setPkg]           = useState(() => PACKAGES.some(p => p.id === params.get('package')) ? params.get('package')! : 'full_groom');
   const [plan, setPlan]         = useState<PlanId | ''>(() => GROOM_PLANS.some(p => p.id === params.get('plan')) ? (params.get('plan') as PlanId) : '');
   const [date, setDate]         = useState(todayStr());
@@ -40,14 +53,31 @@ export default function HomeGrooming() {
   const [submitting, setSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState('');
   const [showPinPicker, setShowPinPicker] = useState(false);
+  // Plan: one date per visit this month, paid up front.
+  const [visitDates, setVisitDates] = useState<string[]>([]);
+  const [planGroup, setPlanGroup] = useState<{ id: string; walkIds: string[]; amount: number } | null>(null);
+  const [showPay, setShowPay] = useState(false);
+  const [payDecision, setPayDecision] = useState(false); // payment closed without paying: ask what to do
+  const [paid, setPaid] = useState(false);
 
   const selectedPkg = PACKAGES.find(p => p.id === pkg)!;
   const isVetGrooming = selectedPkg?.isVet;
-  const beforePlan = selectedPkg ? selectedPkg.price + (needsSedation && isVetGrooming ? SEDATION_FEE : 0) : 0;
   const activePlan = isVetGrooming ? '' : plan;
-  const totalPrice = planPrice(beforePlan, activePlan);
   const planMeta = GROOM_PLANS.find(p => p.id === activePlan);
-  const canSubmit = !!dogId && !!pkg && !!date && !!time && address.trim().length > 3 && temperament !== '' && !submitting;
+  const visitsPerMonth = activePlan === 'fortnightly' ? 2 : activePlan === 'monthly' ? 1 : 0;
+  // Price of one visit for all chosen dogs, then for the whole month on a plan.
+  const perDogBefore = selectedPkg ? selectedPkg.price : 0;
+  const beforePlan = perDogBefore * dogCount + (needsSedation && isVetGrooming ? SEDATION_FEE : 0);
+  const visitPrice = planPrice(beforePlan, activePlan);
+  const totalPrice = visitsPerMonth ? visitPrice * visitsPerMonth : visitPrice;
+  const datesReady = visitsPerMonth ? visitDates.length === visitsPerMonth && visitDates.every(Boolean) : !!date;
+  const canSubmit = dogIds.length > 0 && !!pkg && datesReady && !!time && address.trim().length > 3 && temperament !== '' && !submitting;
+
+  // Suggested visit dates: the first date you pick, then two weeks later for twice-a-month.
+  useEffect(() => {
+    if (!visitsPerMonth) { setVisitDates([]); return; }
+    setVisitDates(prev => Array.from({ length: visitsPerMonth }, (_, i) => prev[i] && i > 0 ? prev[i] : i === 0 ? date : addDaysStr(date, 14 * i)));
+  }, [visitsPerMonth, date]);
 
   // Type-an-address → coordinates, so the groomer gets a real point on the map.
   useEffect(() => {
@@ -106,28 +136,55 @@ export default function HomeGrooming() {
 
   const chosenGroomer = groomers.find(g => g.user.id === groomerId)?.user;
 
+  const dogNames = dogIds.map(id => myDogs.find(d => d.id === id)?.name).filter(Boolean).join(' & ') || 'Dog';
+  const notesFor = (visit?: { i: number; n: number; group: string }) => {
+    const sedationNote = (needsSedation && isVetGrooming) ? '\nSedation: Required (animal is vicious)' : '';
+    const tags = [visit ? `PLAN:${visit.group}|VISIT:${visit.i}/${visit.n}|` : '', dogsTag(dogIds)].join('');
+    return `${isVetGrooming ? 'VET_GROOMING' : 'GROOMING'}: ${selectedPkg.label} — ${dogNames}${tags ? `\n${tags}` : ''}\nAddress: ${address.trim()}\nTemperament: ${temperament}`
+      + (planMeta ? `\nPlan: ${planMeta.label}, visit ${visit?.i}/${visit?.n} (${planMeta.discountPct}% off, paid in advance)` : '')
+      + (dogCount > 1 ? `\nDogs: ${dogNames}` : '') + sedationNote + (notes ? `\nNotes: ${notes}` : '');
+  };
+
   const handleBook = async () => {
     if (!canSubmit || !currentUser) return;
-    const dog = data.dogs.find(d => d.id === dogId);
-    const scheduledDate = new Date(`${date}T${time}:00`).toISOString();
-    const sedationNote = (needsSedation && isVetGrooming) ? '\nSedation: Required (animal is vicious)' : '';
     setSubmitting(true);
     setBookingError('');
-    const res = await createWalkAsync({
-      dogId,
-      ownerId: currentUser.id,
-      walkerId: groomerId || undefined,
-      status: 'pending',
-      scheduledDate,
-      duration: 60,
-      price: totalPrice,
-      walkerEarning: Math.round(totalPrice * 0.75),
+    const base = {
+      dogId, ownerId: currentUser.id, walkerId: groomerId || undefined, status: 'pending' as const,
+      duration: 60 * dogCount, price: visitPrice, walkerEarning: Math.round(visitPrice * 0.75),
       startLocation: { lat: coords?.[0], lng: coords?.[1], address: address.trim() },
-      notes: `${isVetGrooming ? 'VET_GROOMING' : 'GROOMING'}: ${selectedPkg.label} — ${dog?.name ?? 'Dog'}\nAddress: ${address.trim()}\nTemperament: ${temperament}${planMeta ? `\nPlan: ${planMeta.label} (${planMeta.discountPct}% off every visit)` : ''}${sedationNote}${notes ? `\nNotes: ${notes}` : ''}`,
-    });
+    };
+
+    if (!visitsPerMonth) {
+      const res = await createWalkAsync({ ...base, scheduledDate: new Date(`${date}T${time}:00`).toISOString(), notes: notesFor() });
+      setSubmitting(false);
+      if (res.error) { setBookingError(res.error); return; }
+      setSubmitted(true);
+      return;
+    }
+
+    // Plan: book every visit of the month, then take payment for all of them at once.
+    const group = newId();
+    const created: string[] = [];
+    for (let i = 0; i < visitDates.length; i++) {
+      const res = await createWalkAsync({ ...base, scheduledDate: new Date(`${visitDates[i]}T${time}:00`).toISOString(), notes: notesFor({ i: i + 1, n: visitDates.length, group }) });
+      if (res.error || !res.walk) {
+        created.forEach(id => updateWalk(id, { status: 'cancelled' }));
+        setSubmitting(false);
+        setBookingError(res.error || 'Could not book your plan. Please try again.');
+        return;
+      }
+      created.push(res.walk.id);
+    }
     setSubmitting(false);
-    if (res.error) { setBookingError(res.error); return; }
-    setSubmitted(true);
+    setPlanGroup({ id: group, walkIds: created, amount: totalPrice });
+    setShowPay(true);
+  };
+
+  const cancelPlan = () => {
+    planGroup?.walkIds.forEach(id => updateWalk(id, { status: 'cancelled' }));
+    setPlanGroup(null);
+    setPayDecision(false);
   };
 
   if (submitted) {
@@ -142,6 +199,14 @@ export default function HomeGrooming() {
           Your <strong className="text-white">{selectedPkg.label}</strong> request
           {chosenGroomer ? <> was sent to <strong className="text-white">{chosenGroomer.name}</strong></> : ' was sent to groomers near you'}.
         </p>
+        {visitsPerMonth > 0 && (
+          <div className="w-full max-w-xs bg-white/10 rounded-2xl p-4 mb-4 text-left">
+            <p className="text-white text-sm font-bold mb-2">{planMeta?.label} · {dogNames}</p>
+            {visitDates.map((d, i) => <p key={d} className="text-white/80 text-xs">Visit {i + 1}: {niceDate(d)} at {time}</p>)}
+            <p className="text-xs font-bold mt-2" style={{ color: paid ? '#86EFAC' : '#FDE68A' }}>{paid ? `✓ Paid K${totalPrice} for this month` : `Pay K${visitPrice} to the groomer at each visit`}</p>
+            <p className="text-white/60 text-[11px] mt-1">We'll remind you to renew and pick next month's dates.</p>
+          </div>
+        )}
         <p className="text-white/60 text-xs mb-8">You will get a notification the moment a groomer accepts.</p>
         {chosenGroomer && (
           <button type="button" onClick={() => navigate(`/owner/dm/${chosenGroomer.id}`)}
@@ -180,21 +245,25 @@ export default function HomeGrooming() {
 
         {/* Dog selector */}
         <div className="bg-white rounded-2xl shadow-sm border border-[#DDE9E2] p-4">
-          <p className="text-xs font-bold text-ink-muted uppercase tracking-wider mb-3">Which dog?</p>
+          <div className="flex items-baseline justify-between mb-3 gap-2">
+            <p className="text-xs font-bold text-ink-muted uppercase tracking-wider">Which dogs?</p>
+            {myDogs.length > 1 && <p className="text-[10px] text-ink-muted">Tap to add more · priced per dog</p>}
+          </div>
           {myDogs.length === 0 ? (
             <p className="text-sm text-ink-muted">No dogs added yet. <button type="button" onClick={() => navigate('/owner/dogs')} className="text-primary font-semibold">Add a dog →</button></p>
           ) : (
             <div className="grid grid-cols-2 gap-3">
               {myDogs.map(dog => (
-                <button key={dog.id} type="button" onClick={() => setDogId(dog.id)}
-                  className={`flex items-center gap-3 p-3 rounded-2xl border-2 transition-all ${
-                    dogId === dog.id ? 'border-primary bg-primary/5' : 'border-[#DDE9E2] bg-white hover:bg-surface-hover'
+                <button key={dog.id} type="button" onClick={() => toggleDog(dog.id)} aria-pressed={dogIds.includes(dog.id)}
+                  className={`relative flex items-center gap-3 p-3 rounded-2xl border-2 transition-all ${
+                    dogIds.includes(dog.id) ? 'border-primary bg-primary/5' : 'border-[#DDE9E2] bg-white hover:bg-surface-hover'
                   }`}>
+                  {dogIds.includes(dog.id) && <CheckCircle className="absolute top-1.5 right-1.5 w-4 h-4 text-primary" />}
                   <div className="w-10 h-10 rounded-xl overflow-hidden bg-surface-secondary shrink-0">
                     {dog.imageUrl ? <img src={dog.imageUrl} alt={dog.name} className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center">🐕</div>}
                   </div>
                   <div className="text-left min-w-0">
-                    <p className={`font-bold text-sm truncate ${dogId === dog.id ? 'text-primary' : 'text-ink'}`}>{dog.name}</p>
+                    <p className={`font-bold text-sm truncate ${dogIds.includes(dog.id) ? 'text-primary' : 'text-ink'}`}>{dog.name}</p>
                     <p className="text-xs text-ink-muted truncate">{dog.breed}</p>
                   </div>
                 </button>
@@ -339,7 +408,7 @@ export default function HomeGrooming() {
         {!isVetGrooming && (
           <div className="bg-white rounded-2xl shadow-sm border border-[#DDE9E2] p-4">
             <p className="text-xs font-bold text-ink-muted uppercase tracking-wider mb-1">How often?</p>
-            <p className="text-xs text-ink-muted mb-3">Regular grooming costs less per visit. You book the first visit now.</p>
+            <p className="text-xs text-ink-muted mb-3">On a plan you pick this month's visit dates and pay for the month up front, at a lower price per visit.</p>
             <div className="grid grid-cols-3 gap-2">
               {([['', 'Just once', ''], ...GROOM_PLANS.map(p => [p.id, p.id === 'monthly' ? 'Monthly' : 'Twice a month', `Save ${p.discountPct}%`])] as [string, string, string][]).map(([id, label, sub]) => (
                 <button key={id || 'once'} type="button" onClick={() => setPlan(id as PlanId | '')}
@@ -354,9 +423,22 @@ export default function HomeGrooming() {
 
         {/* Date & time */}
         <div className="bg-white rounded-2xl shadow-sm border border-[#DDE9E2] p-4">
-          <p className="text-xs font-bold text-ink-muted uppercase tracking-wider mb-3">When?</p>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
+          <p className="text-xs font-bold text-ink-muted uppercase tracking-wider mb-3">{visitsPerMonth ? `This month's ${visitsPerMonth === 2 ? '2 visits' : 'visit'}` : 'When?'}</p>
+          {visitsPerMonth > 1 && (
+            <div className="space-y-2 mb-3">
+              {visitDates.map((d, i) => (
+                <div key={i} className="flex items-center gap-3">
+                  <span className="w-16 text-xs font-bold text-ink-muted shrink-0">Visit {i + 1}</span>
+                  <input type="date" value={d} min={i === 0 ? todayStr() : addDaysStr(visitDates[0] || todayStr(), 1)}
+                    onChange={e => { const v = e.target.value; if (i === 0) setDate(v); else setVisitDates(prev => prev.map((x, j) => j === i ? v : x)); }}
+                    className="flex-1 px-3 py-2.5 rounded-2xl border border-[#DDE9E2] text-sm font-medium text-ink focus:outline-none focus:border-primary bg-[#F4F9F6]" />
+                </div>
+              ))}
+              <p className="text-[11px] text-ink-muted">We suggest 2 weeks apart. Same time for both visits.</p>
+            </div>
+          )}
+          <div className={`grid gap-3 ${visitsPerMonth > 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
+            <div className={visitsPerMonth > 1 ? 'hidden' : ''}>
               <label className="text-xs font-semibold text-ink-muted mb-1 block">Date</label>
               <input type="date" value={date} min={todayStr()}
                 onChange={e => setDate(e.target.value)}
@@ -456,7 +538,7 @@ export default function HomeGrooming() {
         <div className="rounded-2xl p-4 border border-[#DDE9E2] bg-white shadow-sm">
           <div className="flex items-center justify-between mb-1">
             <p className="text-sm font-bold text-ink">{isVetGrooming ? 'Vet Clinic Grooming' : 'Home Grooming'}</p>
-            <p className="text-sm font-semibold text-ink-muted">K{selectedPkg.price}</p>
+            <p className="text-sm font-semibold text-ink-muted">K{selectedPkg.price}{dogCount > 1 ? ` × ${dogCount} dogs` : ''}</p>
           </div>
           {needsSedation && isVetGrooming && (
             <div className="flex items-center justify-between mb-1">
@@ -467,14 +549,21 @@ export default function HomeGrooming() {
           {planMeta && (
             <div className="flex items-center justify-between mb-1">
               <p className="text-sm text-ink-muted">{planMeta.label} discount ({planMeta.discountPct}%)</p>
-              <p className="text-sm font-semibold" style={{ color: '#2B8A50' }}>−K{beforePlan - totalPrice}</p>
+              <p className="text-sm font-semibold" style={{ color: '#2B8A50' }}>−K{beforePlan - visitPrice} per visit</p>
+            </div>
+          )}
+          {visitsPerMonth > 0 && (
+            <div className="flex items-center justify-between mb-1">
+              <p className="text-sm text-ink-muted">K{visitPrice} × {visitsPerMonth} visit{visitsPerMonth > 1 ? 's' : ''} this month</p>
             </div>
           )}
           <div className="flex items-center justify-between pt-2 border-t border-[#DDE9E2] mt-1">
-            <p className="text-sm font-bold text-ink">Total</p>
+            <p className="text-sm font-bold text-ink">{visitsPerMonth ? 'Due now' : 'Total'}</p>
             <p className="text-xl font-extrabold" style={{ color: '#1B4332' }}>K{totalPrice}</p>
           </div>
-          <p className="text-xs text-ink-muted mt-2">Pay the groomer directly on the day. Cash or mobile money accepted.</p>
+          <p className="text-xs text-ink-muted mt-2">{visitsPerMonth
+            ? 'Paid now by mobile money for this month. Next month you pick new dates and renew.'
+            : 'Pay the groomer directly on the day. Cash or mobile money accepted.'}</p>
         </div>
 
         {bookingError && (
@@ -488,9 +577,41 @@ export default function HomeGrooming() {
         <button type="button" onClick={handleBook} disabled={!canSubmit}
           className="w-full py-4 rounded-2xl font-extrabold text-white text-base disabled:opacity-40 active:scale-95 transition-all shadow-lg"
           style={{ background: isVetGrooming ? 'linear-gradient(135deg,#4C1D95,#7C3AED)' : 'linear-gradient(135deg,#1B4332,#2B8A50)', boxShadow: '0 8px 24px rgba(27,67,50,0.3)' }}>
-          {submitting ? 'Sending…' : `Book ${isVetGrooming ? 'Vet Clinic Grooming' : 'Home Grooming'} · K${totalPrice}`}
+          {submitting ? 'Sending…' : visitsPerMonth ? `Book plan & pay K${totalPrice}` : `Book ${isVetGrooming ? 'Vet Clinic Grooming' : 'Home Grooming'} · K${totalPrice}`}
         </button>
       </div>
+
+      {showPay && planGroup && currentUser && (
+        <PaymentModal
+          amount={planGroup.amount}
+          description={`${planMeta?.label ?? 'Grooming plan'} · ${dogNames} · ${visitDates.length} visit${visitDates.length > 1 ? 's' : ''}`}
+          customerName={currentUser.name}
+          customerPhone={currentUser.phone}
+          kind="groom_plan"
+          refId={planGroup.id}
+          onConfirm={() => {
+            setShowPay(false);
+            setPaid(true);
+            planGroup.walkIds.forEach(id => updateWalk(id, { paidAt: new Date().toISOString(), paymentMethod: 'mobile_money' }));
+            setSubmitted(true);
+          }}
+          onClose={() => { setShowPay(false); setPayDecision(true); }}
+        />
+      )}
+
+      {payDecision && planGroup && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-end justify-center">
+          <div className="bg-white w-full max-w-lg rounded-t-3xl px-5 pt-5 space-y-3" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 24px)' }}>
+            <p className="text-lg font-extrabold text-ink">Your visits are reserved</p>
+            <p className="text-sm text-ink-muted">The plan isn't paid yet. What would you like to do?</p>
+            <button type="button" onClick={() => { setPayDecision(false); setShowPay(true); }}
+              className="w-full h-12 rounded-2xl text-white font-bold text-sm" style={{ background: '#1B4332' }}>Pay K{planGroup.amount} now</button>
+            <button type="button" onClick={() => { setPayDecision(false); setSubmitted(true); }}
+              className="w-full h-12 rounded-2xl border-2 border-[#DDE9E2] font-bold text-sm text-ink">Pay the groomer at each visit instead</button>
+            <button type="button" onClick={cancelPlan} className="w-full h-10 text-sm font-bold text-red-600">Cancel these bookings</button>
+          </div>
+        </div>
+      )}
 
       {showPinPicker && (
         <PinDropPicker

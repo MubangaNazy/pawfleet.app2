@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { ArrowLeft, CheckCircle2, Phone, AlertTriangle, FileText, Save } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { walkDogNames } from '../../lib/multiDog';
 import { isVetBookingFor } from '../../lib/vet';
 
 const SERVICE_INCLUDES: Record<string, string[]> = {
@@ -121,7 +122,7 @@ export default function VetAppointmentDetail() {
               🐕
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-xl font-extrabold text-white leading-tight">{pet?.name ?? 'Unknown Pet'}</p>
+              <p className="text-xl font-extrabold text-white leading-tight">{walkDogNames(walk, data.dogs, 'Unknown Pet')}</p>
               {(pet?.breed || pet?.age) && (
                 <p className="text-white/70 text-sm mt-0.5">
                   {[pet.breed, pet.age ? `${pet.age} yr` : null].filter(Boolean).join(' · ')}

@@ -59,10 +59,10 @@ export const PLANS: PlanDef[] = [
     ],
     options: [
       { label: 'Monthly', price: 359, per: 'month', details: ['1 full groom a month', 'About 90 minutes'] },
-      { label: 'Fortnightly', price: 680, per: 'month', details: ['2 full grooms a month', 'About 90 minutes each'] },
+      { label: 'Fortnightly', price: 678, per: 'month', details: ['2 full grooms a month', 'About 90 minutes each'] },
     ],
     bookPath: '/owner/grooming',
-    bookLabel: 'Book a groom',
+    bookLabel: 'Choose dates & pay',
   },
   {
     id: 'walking',

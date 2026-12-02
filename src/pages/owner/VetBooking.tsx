@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Check, ChevronRight, ExternalLink, Loader2, MapPin, MessageCircle, Navigation, Phone, Pin as PinIcon, Search } from 'lucide-react';
+import { dogsTag } from '../../lib/multiDog';
 import { useApp } from '../../context/AppContext';
 import LiveRouteMap, { MapMarker } from '../../components/map/LiveRouteMap';
 import PinDropPicker from '../../components/map/PinDropPicker';
@@ -62,7 +63,12 @@ export default function VetBooking() {
   const today     = new Date().toISOString().split('T')[0];
 
   const [heroSlide,       setHeroSlide]      = useState(0);
-  const [selectedPet,     setSelectedPet]    = useState(() => { const p = new URLSearchParams(window.location.search).get('dog'); return p && ownerPets.some(x => x.id === p) ? p : ownerPets[0]?.id ?? ''; });
+  // Several pets can go to the same appointment; the clinic fee is per pet.
+  const [selectedPets,    setSelectedPets]   = useState<string[]>(() => { const p = new URLSearchParams(window.location.search).get('dog'); const first = p && ownerPets.some(x => x.id === p) ? p : ownerPets[0]?.id; return first ? [first] : []; });
+  const selectedPet = selectedPets[0] ?? '';
+  const petCount = Math.max(1, selectedPets.length);
+  const togglePet = (id: string) => setSelectedPets(prev => prev.includes(id) ? prev.filter(x => x !== id) : prev.length >= 4 ? prev : [...prev, id]);
+  const petNames = selectedPets.map(id => ownerPets.find(d => d.id === id)?.name).filter(Boolean).join(' & ');
   const [serviceId,       setServiceId]      = useState('checkup');
   const [selectedClinic,  setSelectedClinic] = useState('');
   const [clinicSearch,    setClinicSearch]   = useState('');
@@ -93,7 +99,7 @@ export default function VetBooking() {
   }, []);
 
   // The pet list loads a moment after the page, so pick the first pet once it arrives.
-  useEffect(() => { if (!selectedPet && ownerPets[0]) setSelectedPet(ownerPets[0].id); }, [ownerPets.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!selectedPets.length && ownerPets[0]) setSelectedPets([ownerPets[0].id]); }, [ownerPets.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Scan the area around the owner for clinics on the map. Best effort: PawFleet vets show immediately.
   const posKey = loc.pos ? `${loc.pos[0].toFixed(3)},${loc.pos[1].toFixed(3)}` : '';
@@ -155,7 +161,7 @@ export default function VetBooking() {
 
   const chosen = clinics.find(c => c.id === selectedClinic) ?? null;
   const service = VET_SERVICES.find(s => s.id === serviceId) ?? VET_SERVICES[0];
-  const total   = service.price + (isAggressive ? AGGRESSIVE_SURCHARGE : 0) + (needsTransport ? WALKER_FEE : 0);
+  const total   = service.price * petCount + (isAggressive ? AGGRESSIVE_SURCHARGE : 0) + (needsTransport ? WALKER_FEE : 0);
   const within10 = clinics.filter(c => c.distKm != null && c.distKm <= 10).length;
 
   const markers: MapMarker[] = useMemo(() => {
@@ -183,6 +189,8 @@ export default function VetBooking() {
     const note = [
       `VET BOOKING: ${service.label}`,
       chosen.vetUserId ? `VetId: ${chosen.vetUserId}` : null,
+      selectedPets.length > 1 ? `Pets: ${petNames}` : null,
+      selectedPets.length > 1 ? `${dogsTag(selectedPets)}` : null,
       `📍 Clinic: ${chosen.name}`,
       `Clinic address: ${chosen.address}`,
       chosen.phone ? `Clinic phone: ${chosen.phone}` : null,
@@ -334,7 +342,7 @@ export default function VetBooking() {
 
         {/* ── Select pet ── */}
         <div>
-          <p className="text-xs font-bold text-ink-muted uppercase tracking-wider mb-3">Which Pet?</p>
+          <p className="text-xs font-bold text-ink-muted uppercase tracking-wider mb-3">Which pets? {ownerPets.length > 1 && <span className="normal-case font-medium">(tap to add more)</span>}</p>
           {ownerPets.length === 0 ? (
             <div className="p-4 rounded-2xl border border-amber-200 bg-amber-50">
               <p className="text-sm text-amber-700 font-medium">Add a pet in "My Pets" before booking.</p>
@@ -346,9 +354,9 @@ export default function VetBooking() {
           ) : (
             <div className="flex gap-2 flex-wrap">
               {ownerPets.map(pet => (
-                <button key={pet.id} type="button" onClick={() => setSelectedPet(pet.id)}
+                <button key={pet.id} type="button" onClick={() => togglePet(pet.id)} aria-pressed={selectedPets.includes(pet.id)}
                   className={`flex items-center gap-2.5 px-4 py-2.5 rounded-2xl border-2 text-sm font-semibold transition-all ${
-                    selectedPet === pet.id
+                    selectedPets.includes(pet.id)
                       ? 'border-primary bg-primary/5 text-primary shadow-sm'
                       : 'border-surface-border text-ink-secondary hover:bg-surface-hover'
                   }`}>
@@ -356,7 +364,7 @@ export default function VetBooking() {
                     ? <img src={pet.imageUrl} alt={pet.name} className="w-7 h-7 rounded-full object-cover" />
                     : <span className="text-lg">🐕</span>}
                   {pet.name}
-                  {selectedPet === pet.id && <Check className="w-3.5 h-3.5" />}
+                  {selectedPets.includes(pet.id) && <Check className="w-3.5 h-3.5" />}
                 </button>
               ))}
             </div>
@@ -526,8 +534,8 @@ export default function VetBooking() {
             <p className="text-white/80 text-xs font-bold uppercase tracking-wider mb-3">Price Summary</p>
             <div className="space-y-2">
               <div className="flex justify-between text-sm">
-                <span className="text-white/80">{service.label}</span>
-                <span className="text-white font-semibold">K{service.price}</span>
+                <span className="text-white/80">{service.label}{petCount > 1 ? ` × ${petCount} pets` : ''}</span>
+                <span className="text-white font-semibold">K{service.price * petCount}</span>
               </div>
               {isAggressive && (
                 <div className="flex justify-between text-sm">

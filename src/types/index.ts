@@ -53,7 +53,7 @@ export interface AppNotification {
   id: string;
   userId: string;          // recipient
   type: 'walk_booked' | 'walk_accepted' | 'walk_started' | 'walk_completed' | 'walk_cancelled' | 'payment_marked' | 'walker_signup' | 'shop_promo' | 'walker_approved' | 'walker_rejected' | 'shop_order' | 'shop_message' | 'achievement' | 'sos' | 'trainer_application' | 'chat_message'
-    | 'walk_reminder' | 'go_online_nudge' | 'booking_pending_followup' | 'payment_reminder' | 'pet_care_reminder' | 'cycle_reminder'
+    | 'walk_reminder' | 'go_online_nudge' | 'booking_pending_followup' | 'payment_reminder' | 'pet_care_reminder' | 'cycle_reminder' | 'plan_renewal'
     | 'walk_photo' | 'walk_pickup' | 'adoption_listing' | 'adoption_update' | 'plan_interest';
   title: string;
   body: string;
@@ -111,6 +111,9 @@ export interface Walk {
   ownerCost?: number;
   notes?: string;
   createdAt: string;
+  /** Set when the booking was paid in advance (e.g. a grooming plan paid by mobile money). */
+  paidAt?: string;
+  paymentMethod?: string;
   rating?: number;          // 1-5 stars, set by owner after completion
   ratingComment?: string;   // Optional written review
   routePoints?: [number, number][];  // GPS track [[lat,lng],...] stored at walk end

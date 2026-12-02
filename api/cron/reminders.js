@@ -262,6 +262,36 @@ export default async function handler(req, res) {
       }
     }
 
+    // ── 7. Grooming plan renewal — once a day, around 10:00 Lusaka ────────────
+    // A plan's visits are walks tagged PLAN:<id>|VISIT:k/n|. When the last visit has passed and the owner has
+    // no later plan visit booked, remind them to pick next month's dates and renew.
+    {
+      summary.planRenewals = 0;
+      const lusakaNow = new Date(now + 2 * 3600000);
+      if (lusakaNow.getUTCHours() === 10) {
+        const since = new Date(now - 4 * 24 * 3600000).toISOString();
+        const [planWalks, sentFor] = await Promise.all([
+          admin(`/rest/v1/walks?notes=like.*PLAN%3A*&status=neq.cancelled&scheduled_date=gte.${new Date(now - 40 * 24 * 3600000).toISOString()}&select=id,owner_id,scheduled_date,notes`),
+          alreadySent('plan_renewal', new Date(now - 60 * 24 * 3600000).toISOString(), 'planId'),
+        ]);
+        const rows = Array.isArray(planWalks) ? planWalks : [];
+        for (const w of rows) {
+          const m = String(w.notes || '').match(/PLAN:([a-z0-9-]+)\|VISIT:(\d+)\/(\d+)\|/i);
+          if (!m || m[2] !== m[3]) continue;                          // only the plan's last visit
+          if (w.scheduled_date < since || w.scheduled_date > new Date(now).toISOString()) continue;
+          const planId = m[1];
+          if (sentFor.has(planId)) continue;
+          const later = rows.some(o => o.owner_id === w.owner_id && o.scheduled_date > w.scheduled_date && !String(o.notes || '').includes(`PLAN:${planId}|`));
+          if (later) continue;                                         // already renewed
+          const kind = Number(m[3]) >= 2 ? 'fortnightly' : 'monthly';
+          await notify(w.owner_id, 'plan_renewal', '✂️ Time to renew your grooming plan',
+            "This month's grooming visits are done. Pick next month's dates and renew to keep your plan price.",
+            { planId, url: `/owner/grooming?package=full_groom&plan=${kind}` });
+          summary.planRenewals++;
+        }
+      }
+    }
+
     return res.status(200).json({ ok: true, ...summary });
   } catch (err) {
     console.error('cron/reminders failed:', err);

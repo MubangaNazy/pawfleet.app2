@@ -144,6 +144,13 @@ See `docs/REALIGNMENT.md` for the diagnosis, system map and two-phone test.
 - Cron section 6 sends pregnancy milestone and "heat soon" reminders at ~09:00 Lusaka (`cycle_reminder`).
 - `20261202_dog_sex_cycles.sql` must run **before** deploying: Add Pet writes `dogs.sex`.
 
+## Multi-pet vet & grooming, real grooming plans (2026-12-02)
+- Vet Booking and Home Grooming take several pets (up to 4): one appointment, `DOGS:` tag, priced per pet. Vet screens show every pet's name (`walkDogNames`).
+- Grooming plan (Monthly = 1 visit, Twice a month = 2): owner picks each visit's date, every visit is a walk row tagged `PLAN:<id>|VISIT:k/n|`, then pays the month up front through `api/payments.js` kind `groom_plan` (server sums the plan's unpaid visits and sets `walks.paid_at` / `payment_method`). If they close the payment: pay now / pay at each visit / cancel the bookings.
+- A prepaid visit's end-of-walk payment record is created as `paid` (`endWalk`), so the owner isn't asked again.
+- Cron section 7: `plan_renewal` reminder after a plan's last visit (when nothing later is booked).
+- `20261202_walk_payments.sql` adds `walks.paid_at`, `payment_method`, `payment_reference`.
+
 ## Pending / Known Issues
 - [ ] iOS: needs a Mac + an **active** Apple Developer account ($99/yr) before `npx cap add ios` + Xcode work can start
 - [ ] WhatsApp OTP: needs the owner to set up a WhatsApp Business API account first
@@ -169,6 +176,7 @@ Source of truth is `supabase/migrations/*.sql`, run manually in the Supabase SQL
 - `20261128_shop_marketplace.sql` — shop products editable only by their shop; orders private
 - `20261128_admin_sections.sql` — users.applications, shop_payouts, trails + trigger
 - `20261202_dog_sex_cycles.sql` — dogs.sex / sterilised, dog_cycle_events
+- `20261202_walk_payments.sql` — walks.paid_at / payment_method / payment_reference (prepaid plans)
 
 When adding a new one: write the file, tell the owner the exact SQL to paste into the SQL Editor, and don't assume it's applied until they confirm (there's no automated way to run it from here).
 

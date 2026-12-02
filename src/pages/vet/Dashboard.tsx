@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { Calendar, ClipboardList, TrendingUp, Clock, CheckCircle2, BarChart2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { walkDogNames } from '../../lib/multiDog';
 import { isVetBookingFor } from '../../lib/vet';
 import SubscriptionBanner from '../../components/ui/SubscriptionBanner';
 import { format, isToday, parseISO, startOfWeek, endOfWeek, isTomorrow } from 'date-fns';
@@ -153,7 +154,7 @@ export default function VetDashboard() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <p className="text-sm font-bold text-ink truncate">{pet?.name ?? 'Unknown Pet'}</p>
+                      <p className="text-sm font-bold text-ink truncate">{walkDogNames(walk, data.dogs, 'Unknown Pet')}</p>
                       {isDone && <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />}
                     </div>
                     <p className="text-xs text-ink-muted">{service} · {owner?.name}</p>
@@ -199,7 +200,7 @@ export default function VetDashboard() {
                     {SERVICE_ICON[service] ?? '🏥'}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold text-ink truncate">{pet?.name ?? 'Unknown Pet'}</p>
+                    <p className="text-sm font-bold text-ink truncate">{walkDogNames(walk, data.dogs, 'Unknown Pet')}</p>
                     <p className="text-xs text-amber-700">{service}</p>
                     <p className="text-xs text-ink-muted">{format(parseISO(walk.scheduledDate), 'EEE d MMM · h:mm a')}</p>
                   </div>

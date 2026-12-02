@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { format, addDays, startOfWeek, parseISO, isToday, isSameDay, addWeeks, subWeeks } from 'date-fns';
 import { ChevronLeft, ChevronRight, CheckCircle2, Clock } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { walkDogNames } from '../../lib/multiDog';
 import { isVetBookingFor } from '../../lib/vet';
 
 const SERVICE_ICON: Record<string, string> = {
@@ -150,7 +151,7 @@ export default function VetSchedule() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-sm font-bold text-ink truncate">{pet?.name ?? 'Unknown Pet'}</p>
+                      <p className="text-sm font-bold text-ink truncate">{walkDogNames(walk, data.dogs, 'Unknown Pet')}</p>
                       <span className="flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full"
                         style={{ color: statusMeta.dot, background: `${statusMeta.dot}15` }}>
                         {isDone ? <CheckCircle2 className="w-2.5 h-2.5" /> : <Clock className="w-2.5 h-2.5" />}

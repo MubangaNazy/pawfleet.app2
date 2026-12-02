@@ -144,6 +144,7 @@ export default function NotificationsPage() {
 
     const walkId = notif.data?.walkId;
     const role = currentUser?.role;
+    if (notif.type === 'plan_renewal' && notif.data?.url && role === 'owner') { navigate(notif.data.url); return; }
     if ((notif.type === 'cycle_reminder' || notif.type === 'pet_care_reminder') && notif.data?.dogId && role === 'owner') {
       navigate(`/owner/dogs/${notif.data.dogId}`);
       return;
@@ -171,6 +172,7 @@ export default function NotificationsPage() {
     if (notif.type === 'achievement') return true;
     const walkId = notif.data?.walkId;
     const role = currentUser?.role;
+    if (notif.type === 'plan_renewal' && notif.data?.url && role === 'owner') return true;
     if ((notif.type === 'cycle_reminder' || notif.type === 'pet_care_reminder') && notif.data?.dogId && role === 'owner') return true;
     if (walkId && (notif.type === 'chat_message' || notif.type === 'walk_photo' || notif.type === 'walk_pickup') && (role === 'owner' || role === 'walker')) return true;
     if (walkId && role === 'walker' && (notif.type === 'walk_booked' || notif.type === 'walk_accepted')) return true;

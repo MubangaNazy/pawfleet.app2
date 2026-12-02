@@ -77,6 +77,16 @@ async function priceFor(kind, caller, refId, payload) {
     if (!(amount > 0)) return { error: 'This booking has no price to pay.' };
     return { amount, refId: walk.id, payload: {} };
   }
+  if (kind === 'groom_plan') {
+    // A grooming plan: every visit was booked as its own walk row tagged PLAN:<id>|. Pay for all unpaid ones.
+    if (!/^[a-z0-9-]{8,40}$/i.test(refId || '')) return { error: 'Missing plan.' };
+    const rows = await adminJson(`/rest/v1/walks?owner_id=eq.${caller.id}&status=neq.cancelled&notes=like.*${encodeURIComponent(`PLAN:${refId}|`)}*&select=id,price,paid_at`);
+    const unpaid = rows.filter(w => !w.paid_at);
+    if (!unpaid.length) return { error: rows.length ? 'This plan is already paid.' : 'Plan not found.' };
+    const amount = unpaid.reduce((s, w) => s + Number(w.price || 0), 0);
+    if (!(amount > 0)) return { error: 'Nothing to pay.' };
+    return { amount, refId, payload: { walkIds: unpaid.map(w => w.id) } };
+  }
   if (kind === 'shop_order') {
     const items = Array.isArray(payload?.items) ? payload.items : [];
     const clean_items = items
@@ -118,6 +128,16 @@ async function applySuccess(intent, caller) {
       body: JSON.stringify({ subscription_paid_until: until.toISOString() }),
     });
     return { subscriptionPaidUntil: until.toISOString() };
+  }
+  if (intent.kind === 'groom_plan') {
+    const ids = (intent.payload?.walkIds || []).map(String).filter(id => /^[0-9a-f-]{36}$/i.test(id));
+    if (ids.length) {
+      await adminFetch(`/rest/v1/walks?id=in.(${ids.join(',')})&owner_id=eq.${intent.user_id}`, {
+        method: 'PATCH', headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify({ payment_method: 'mobile_money', paid_at: new Date().toISOString() }),
+      });
+    }
+    return { walkIds: ids };
   }
   if (intent.kind === 'shop_order') {
     const p = intent.payload || {};

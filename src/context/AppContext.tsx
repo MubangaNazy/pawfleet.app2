@@ -94,6 +94,8 @@ const toWalk = (r: any): Walk => ({
   endLocation: r.end_lat != null ? { lat: r.end_lat, lng: r.end_lng, address: r.end_address } : undefined,
   duration: r.duration, price: Number(r.price), walkerEarning: Number(r.walker_earning),
   notes: r.notes, createdAt: r.created_at,
+  paidAt: r.paid_at ?? undefined,
+  paymentMethod: r.payment_method ?? undefined,
   rating: r.rating ?? undefined,
   ratingComment: r.rating_comment ?? undefined,
   routePoints: r.route_points
@@ -1154,12 +1156,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // Payment
       const payment: Payment = {
         id: crypto.randomUUID(), walkerId: walk.walkerId, walkId,
-        amount: walk.walkerEarning, status: 'held', date: now,
+        // Prepaid (grooming plan paid by mobile money): already paid, so the owner isn't asked again.
+        amount: walk.walkerEarning, status: walk.paidAt ? 'paid' : 'held', date: now,
+        ...(walk.paidAt ? { paidAt: walk.paidAt, paymentMethod: (walk.paymentMethod as Payment['paymentMethod']) ?? 'mobile_money' } : {}),
       };
       setData(prev => ({ ...prev, payments: [payment, ...prev.payments] }));
       supabase.from('payments').insert({
         id: payment.id, walker_id: payment.walkerId, walk_id: payment.walkId,
         amount: payment.amount, status: payment.status, date: payment.date,
+        ...(walk.paidAt ? { paid_at: walk.paidAt, payment_method: walk.paymentMethod ?? 'mobile_money' } : {}),
       }).then(({ error }) => { if (error) console.error('createPayment:', error); });
 
       // Walker stats + badges

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useParams, Navigate } from 'react-router-dom';
 import { ArrowLeft, Check, Bell, CheckCircle2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { getPlan, SAMPLE_PRICING } from '../../lib/plans';
+import { getPlan } from '../../lib/plans';
 
 export default function PlanDetail() {
   const { planId } = useParams();
@@ -44,11 +44,6 @@ export default function PlanDetail() {
       </div>
 
       <div className="px-4 pt-5 space-y-5">
-        {SAMPLE_PRICING && (
-          <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-            Sample pricing — final prices may change before plans launch.
-          </p>
-        )}
 
         {/* Options */}
         <div className="grid grid-cols-2 gap-3">

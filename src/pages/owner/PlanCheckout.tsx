@@ -311,7 +311,7 @@ export default function PlanCheckout() {
         <div className={card}>
           <div className="flex justify-between text-sm"><span className="text-ink-muted">K{perSession} × {sessions.length} {isCare ? 'visits' : 'walks'}{dogCount > 1 ? ` (${dogCount} dogs)` : ''}</span><span className="font-semibold">K{total.toLocaleString()}</span></div>
           <div className="flex justify-between items-baseline pt-2 mt-2 border-t border-[#DDE9E2]"><span className="font-bold text-ink">Due now</span><span className="text-2xl font-extrabold" style={{ color: '#1B4332' }}>K{total.toLocaleString()}</span></div>
-          <p className="text-[11px] text-ink-muted mt-1">Paid by mobile money. {vacation ? 'One-off booking for your trip.' : 'Next month you renew and can change days.'} Sample pricing.</p>
+          <p className="text-[11px] text-ink-muted mt-1">Paid by mobile money. {vacation ? 'One-off booking for your trip.' : 'Next month you renew and can change days.'}</p>
         </div>
 
         {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-2xl px-4 py-3">{error}</p>}

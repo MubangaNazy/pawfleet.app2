@@ -108,7 +108,7 @@ See `docs/REALIGNMENT.md` for the diagnosis, system map and two-phone test.
 - Android app calls the server through `apiUrl()` (`src/lib/api.ts`). Never use a bare `fetch('/api/...')`: inside the APK it hits `https://localhost`.
 - Every `api/*` handler uses `cors()` from `api/_lib/server.js` (allows the site and `https://localhost`). `getCaller(req)` = who is calling, from their token.
 - Function count is 11 of Vercel Hobby's 12 (create/verify-payment merged into `payments.js`).
-- Home Services = three photo plan cards (`src/lib/plans.ts`, **sample pricing**, photos in `public/images/plans/`), opening `/owner/plans/:planId`. Plan checkout (purchases, sessions, availability) is the next phase; design is in the launch plan.
+- Home Services = three photo plan cards (`src/lib/plans.ts`, final prices, photos in `public/images/plans/`), opening `/owner/plans/:planId`. Plan checkout (purchases, sessions, availability) is the next phase; design is in the launch plan.
 - Shop redesigned (white cards, Sort + Filter sheets). Cart items carry the product photo.
 - Marketplace → **Adopt a Pet** (`/owner/adopt`, `src/lib/adoption.ts`); admin review at `/admin/adoptions`.
 - Breeds: `src/lib/breeds.ts` + `components/ui/BreedPicker.tsx` (any typed breed allowed; Boerboel, Africanis added).

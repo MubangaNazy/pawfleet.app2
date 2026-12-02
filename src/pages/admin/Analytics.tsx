@@ -144,8 +144,10 @@ export default function AdminAnalytics() {
     .map(w => {
       const completed = data.walks.filter(wk => wk.walkerId === w.id && wk.status === 'completed').length;
       const earned = data.payments.filter(p => p.walkerId === w.id && p.status === 'paid').reduce((s, p) => s + p.amount, 0);
-      const rating = 4.5 + Math.random() * 0.5; // placeholder
-      return { ...w, completed, earned, rating: Math.round(rating * 10) / 10 };
+      // Real average of owners' star ratings on this walker's walks; null when nobody has rated yet.
+      const rated = data.walks.filter(wk => wk.walkerId === w.id && typeof wk.rating === 'number');
+      const rating = rated.length ? rated.reduce((s, wk) => s + (wk.rating || 0), 0) / rated.length : null;
+      return { ...w, completed, earned, rating: rating == null ? null : Math.round(rating * 10) / 10 };
     })
     .sort((a, b) => b.completed - a.completed);
 
@@ -248,7 +250,7 @@ export default function AdminAnalytics() {
                     <p className="text-xs text-ink-muted">{w.completed} walks · K{w.earned} earned</p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="text-xs font-bold text-amber-500">★ {w.rating}</p>
+                    <p className="text-xs font-bold text-amber-500">{w.rating != null ? `★ ${w.rating}` : 'No ratings'}</p>
                     <p className="text-[10px] text-ink-muted mt-0.5">{w.completed} walks</p>
                   </div>
                 </div>

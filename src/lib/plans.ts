@@ -1,8 +1,7 @@
 // Care plans shown on the home screen (Services) and the plan pages.
 //
-// SAMPLE VALUES. Prices, visit counts and durations below are placeholders for the preview, not final
-// pricing. When the plans system ships (plan_definitions table, see the launch plan), these move to the
-// database so admins can change them without a new app build.
+// Prices, visit counts and durations used by PlanDetail and PlanCheckout. Change them here (a later step can
+// move them to a database table so admins can edit them without an app update).
 
 export type PlanId = 'dog-care' | 'grooming' | 'walking';
 
@@ -24,8 +23,6 @@ export interface PlanDef {
   bookPath: string | null;
   bookLabel: string;
 }
-
-export const SAMPLE_PRICING = true;
 
 export const PLANS: PlanDef[] = [
   {

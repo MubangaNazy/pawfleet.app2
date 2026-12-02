@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
-import { CalendarDays, HeartPulse, Syringe, BookHeart, ChevronRight, Check, CalendarCheck, Info, BarChart3, Zap, Utensils, Smile, BedDouble, Camera, Plus, X, PawPrint, AlertTriangle } from 'lucide-react';
+import { CalendarDays, HeartPulse, Syringe, BookHeart, ChevronRight, Check, CalendarCheck, Info, BarChart3, Zap, Utensils, Smile, BedDouble, Camera, Plus, X, PawPrint, AlertTriangle, Mic } from 'lucide-react';
 import type { Dog, Walk } from '../../types';
 
 // The top of "My Pets Journal": the pet's card, four quick tiles, the next vet appointment, today's
@@ -10,7 +10,7 @@ import type { Dog, Walk } from '../../types';
 
 export interface JournalEntryLite {
   id: string; type: string; content: string; title?: string; photoUrl?: string;
-  details?: Record<string, string>; createdAt: string; dueDate?: string;
+  details?: Record<string, string>; createdAt: string; dueDate?: string; audioUrl?: string;
 }
 export interface ReminderLite { key: string; label: string; status: 'never' | 'overdue' | 'due' | 'ok'; daysUntilDue: number | null }
 export type Behaviour = { energy: string; appetite: string; mood: string; sleep: string };
@@ -92,7 +92,7 @@ export default function JournalOverview({ dog, entries, reminders, walks, onAdd,
           </span>
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-[26px] font-extrabold text-ink leading-tight flex items-center gap-1.5 truncate">{dog.name} <PawPrint className="w-5 h-5 text-ink/70 shrink-0" /></p>
+          <p className="text-[26px] font-extrabold leading-tight flex items-center gap-1.5 truncate" style={{ color: '#13301F' }}>{dog.name} <PawPrint className="w-5 h-5 text-ink/70 shrink-0" /></p>
           <p className="text-sm text-ink-secondary truncate">{[dog.breed, ageText(dog.age)].filter(Boolean).join(' • ') || 'Add breed and age in My Pets'}</p>
           {tagline && <p className="text-[15px] italic text-ink mt-1 truncate" style={{ fontFamily: "'Source Serif 4', Georgia, serif" }}>{tagline} ❤️</p>}
           <span className="inline-flex items-center gap-1.5 mt-2 px-3 py-1 rounded-full text-sm font-bold" style={{ background: health.bg, color: health.color }}>
@@ -129,7 +129,7 @@ export default function JournalOverview({ dog, entries, reminders, walks, onAdd,
       <div className="bg-white rounded-2xl overflow-hidden border border-[#E3EEE7]">
         <div className="flex items-center gap-2.5 px-4 py-3 bg-[#EBF5EF]">
           <CalendarCheck className="w-5 h-5" style={{ color: GREEN }} />
-          <p className="text-[15px] font-extrabold text-ink">Upcoming vet appointment</p>
+          <p className="text-[15px] font-extrabold" style={{ color: GREEN }}>Upcoming vet appointment</p>
         </div>
         {vetBooking ? (
           <div className="px-4 py-3.5">
@@ -154,7 +154,7 @@ export default function JournalOverview({ dog, entries, reminders, walks, onAdd,
       {/* Daily behaviour */}
       <div className="bg-white rounded-2xl p-4 border border-[#E3EEE7]">
         <div className="flex items-center justify-between mb-3">
-          <p className="text-[15px] font-extrabold text-ink flex items-center gap-2"><BarChart3 className="w-5 h-5" style={{ color: GREEN }} /> {dog.name}'s daily behaviour</p>
+          <p className="text-[15px] font-extrabold flex items-center gap-2" style={{ color: GREEN }}><BarChart3 className="w-5 h-5" /> {dog.name}'s daily behaviour</p>
           <button type="button" onClick={() => setShowBehaviour(true)} className="text-xs font-bold text-primary">{lastBehaviour && dayText(lastBehaviour.createdAt) === 'Today' ? 'Update' : 'Log today'}</button>
         </div>
         <div className="grid grid-cols-4 divide-x divide-[#E3EEE7]">
@@ -172,7 +172,7 @@ export default function JournalOverview({ dog, entries, reminders, walks, onAdd,
       {/* Recent journal entries */}
       <div className="bg-white rounded-2xl p-4 border border-[#E3EEE7]">
         <div className="flex items-center justify-between mb-2">
-          <p className="text-lg font-extrabold text-ink">Recent journal entries</p>
+          <p className="text-lg font-extrabold" style={{ color: GREEN }}>Recent journal entries</p>
           {entries.length > 0 && <button type="button" onClick={onSeeAll} className="text-sm font-bold text-primary">See all →</button>}
         </div>
         {memories.length === 0 ? (
@@ -182,11 +182,12 @@ export default function JournalOverview({ dog, entries, reminders, walks, onAdd,
             {memories.map(m => (
               <button key={m.id} type="button" onClick={onSeeAll} className="w-full flex items-center gap-3 py-2.5 text-left">
                 <div className="w-[92px] h-[64px] rounded-xl overflow-hidden bg-[#EBF5EF] shrink-0 flex items-center justify-center">
-                  {m.photoUrl ? <img src={m.photoUrl} alt="" className="w-full h-full object-cover" />
+                  {m.type === 'voice' ? <Mic className="w-7 h-7 text-purple-600" />
+                    : m.photoUrl ? <img src={m.photoUrl} alt="" className="w-full h-full object-cover" />
                     : dog.imageUrl ? <img src={dog.imageUrl} alt="" className="w-full h-full object-cover opacity-80" /> : <PawPrint className="w-6 h-6 text-primary/40" />}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="font-extrabold text-ink truncate">{m.title || m.content.split('\n')[0].slice(0, 40)}</p>
+                  <p className="font-extrabold text-ink truncate">{m.title || (m.type === 'voice' ? 'Voice memo' : m.content.split('\n')[0].slice(0, 40))}</p>
                   <p className="text-xs text-ink-muted">{dayText(m.createdAt)} • {TYPE_NAME[m.type] ?? 'Note'}</p>
                   {m.title && <p className="text-sm text-ink-secondary truncate">{m.content}</p>}
                 </div>
@@ -201,7 +202,7 @@ export default function JournalOverview({ dog, entries, reminders, walks, onAdd,
       <div className="rounded-2xl p-4 flex items-center gap-3 border border-[#D5E8DC]" style={{ background: 'linear-gradient(135deg,#EBF5EF,#F4F9F6)' }}>
         <div className="w-12 h-12 rounded-full bg-white flex items-center justify-center shrink-0"><Camera className="w-6 h-6" style={{ color: GREEN }} /></div>
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-extrabold text-ink">Create a new memory ❤️</p>
+          <p className="text-sm font-extrabold" style={{ color: GREEN }}>Create a new memory ❤️</p>
           <p className="text-[11px] text-ink-muted leading-snug">Capture {dog.name}'s daily moments, behaviour and health updates.</p>
         </div>
         <button type="button" onClick={() => onAdd('memory')} className="px-4 h-11 rounded-full text-sm font-bold text-white flex items-center gap-1 shrink-0" style={{ background: GREEN }}>
@@ -220,11 +221,11 @@ export default function JournalOverview({ dog, entries, reminders, walks, onAdd,
 
 const TYPE_NAME: Record<string, string> = {
   memory: 'Memory', note: 'Note', symptom: 'Symptom', vet_visit: 'Vet visit', medication: 'Medication',
-  grooming: 'Wash / groom', vaccination: 'Vaccination', weight: 'Weight', behaviour: 'Behaviour',
+  grooming: 'Wash / groom', vaccination: 'Vaccination', weight: 'Weight', behaviour: 'Behaviour', voice: 'Voice memo',
 };
 
-function BehaviourSheet({ dogName, initial, onClose, onSave }: {
-  dogName: string; initial?: Partial<Behaviour>; onClose: () => void; onSave: (b: Behaviour) => Promise<string | null>;
+export function BehaviourSheet({ dogName, initial, onClose, onSave, dayLabel = 'today' }: {
+  dogName: string; initial?: Partial<Behaviour>; onClose: () => void; onSave: (b: Behaviour) => Promise<string | null>; dayLabel?: string;
 }) {
   const [b, setB] = useState<Partial<Behaviour>>(initial ?? {});
   const [saving, setSaving] = useState(false);
@@ -234,7 +235,7 @@ function BehaviourSheet({ dogName, initial, onClose, onSave }: {
     <div className="fixed inset-0 z-50 bg-black/50 flex items-end justify-center" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="bg-white w-full max-w-lg rounded-t-3xl px-5 pt-4 space-y-4" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 24px)' }}>
         <div className="flex items-center justify-between">
-          <p className="text-lg font-extrabold text-ink">How is {dogName} today?</p>
+          <p className="text-lg font-extrabold text-ink">How {dayLabel === 'today' ? 'is' : 'was'} {dogName} {dayLabel}?</p>
           <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-surface-hover"><X className="w-4 h-4" /></button>
         </div>
         {BEHAVIOUR_FIELDS.map(f => (
@@ -253,7 +254,7 @@ function BehaviourSheet({ dogName, initial, onClose, onSave }: {
         <button type="button" disabled={!complete || saving}
           onClick={async () => { setSaving(true); setErr(''); const e = await onSave(b as Behaviour); setSaving(false); if (e) setErr(e); }}
           className="w-full h-12 rounded-2xl text-white font-bold text-sm disabled:opacity-50" style={{ background: GREEN }}>
-          {saving ? 'Saving…' : 'Save today’s check-in'}
+          {saving ? 'Saving…' : initial && Object.keys(initial).length ? 'Update check-in' : 'Save check-in'}
         </button>
       </div>
     </div>

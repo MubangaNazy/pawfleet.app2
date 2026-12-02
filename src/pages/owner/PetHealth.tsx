@@ -7,11 +7,14 @@ import { useApp } from '../../context/AppContext';
 import { useShop, ShopProduct } from '../../context/ShopContext';
 import { supabase } from '../../lib/supabase';
 import type { Dog } from '../../types';
-import JournalOverview, { type Behaviour } from '../../components/pets/JournalOverview';
+import JournalOverview, { BehaviourSheet, type Behaviour } from '../../components/pets/JournalOverview';
+import JournalCalendar, { dayKey } from '../../components/pets/JournalCalendar';
+import VoiceMemoSheet from '../../components/pets/VoiceMemoSheet';
+import { uploadVoiceMemo, mmss } from '../../lib/voiceMemo';
 import { prepareImage, uploadDataUrlToStorage } from '../../lib/image';
 
 // ── Types ──────────────────────────────────────────────────────
-type EntryType = 'note' | 'symptom' | 'vet_visit' | 'weight' | 'medication' | 'grooming' | 'vaccination' | 'memory' | 'behaviour';
+type EntryType = 'note' | 'symptom' | 'vet_visit' | 'weight' | 'medication' | 'grooming' | 'vaccination' | 'memory' | 'behaviour' | 'voice';
 
 interface HealthEntry {
   id: string;
@@ -24,6 +27,7 @@ interface HealthEntry {
   title?: string;
   photoUrl?: string;
   details?: Record<string, string>;
+  audioUrl?: string;
   createdAt: string;
 }
 
@@ -36,6 +40,7 @@ function toEntry(r: any): HealthEntry {
     title: r.title ?? undefined,
     photoUrl: r.photo_url ?? undefined,
     details: r.details ?? undefined,
+    audioUrl: r.audio_url ?? undefined,
     createdAt: r.created_at,
   };
 }
@@ -63,6 +68,8 @@ async function getAIInsight(text: string, dogName?: string, context?: { breed?: 
   return json.reply as string;
 }
 
+const todayKeyLocal = () => dayKey(new Date());
+
 // ── Entry type config ──────────────────────────────────────────
 const ENTRY_TYPES: { value: EntryType; label: string; emoji: string; color: string; bg: string }[] = [
   { value: 'memory',    label: 'Memory',       emoji: '📸', color: '#1B4332', bg: '#EBF5EF' },
@@ -74,6 +81,7 @@ const ENTRY_TYPES: { value: EntryType; label: string; emoji: string; color: stri
   { value: 'grooming',  label: 'Wash/Groom',   emoji: '🛁', color: '#0F766E', bg: '#F0FDFA' },
   { value: 'vaccination', label: 'Vaccination', emoji: '💉', color: '#BE185D', bg: '#FDF2F8' },
   { value: 'behaviour', label: 'Behaviour',    emoji: '🐾', color: '#2B8A50', bg: '#F0FDF4' },
+  { value: 'voice',     label: 'Voice memo',   emoji: '🎙️', color: '#7E22CE', bg: '#FAF5FF' },
 ];
 
 // Plain keyword overlap between what was asked/answered and the shop's own catalogue — not an AI
@@ -102,7 +110,7 @@ function timeAgo(iso: string) {
 }
 
 // A branded icon-chip heading, used for every section on this page instead of plain bold text.
-function SectionHeading({ icon: Icon, title, subtitle, color = '#6D28D9', bg = '#F5F3FF', action }: {
+function SectionHeading({ icon: Icon, title, subtitle, color = '#1B4332', bg = '#EBF5EF', action }: {
   icon: React.ElementType; title: string; subtitle?: string; color?: string; bg?: string; action?: React.ReactNode;
 }) {
   return (
@@ -111,7 +119,7 @@ function SectionHeading({ icon: Icon, title, subtitle, color = '#6D28D9', bg = '
         <Icon className="w-4 h-4" style={{ color }} strokeWidth={2} />
       </div>
       <div className="flex-1 min-w-0">
-        <h2 className="text-sm font-extrabold text-ink leading-tight">{title}</h2>
+        <h2 className="text-sm font-extrabold leading-tight" style={{ color: '#1B4332' }}>{title}</h2>
         {subtitle && <p className="text-[11px] text-ink-muted leading-tight mt-0.5">{subtitle}</p>}
       </div>
       {action}
@@ -129,6 +137,7 @@ export default function PetHealth() {
 
   const [selectedDog, setSelectedDog] = useState<Dog | null>(myDogs[0] ?? null);
   const [entries, setEntries] = useState<HealthEntry[]>([]);
+  const [dateFilter, setDateFilter] = useState<string | null>(null); // yyyy-mm-dd, or null = show all
   const [showAddModal, setShowAddModal] = useState(false);
   const [showAIModal, setShowAIModal] = useState(false);
   const [aiDraft, setAIDraft] = useState('');
@@ -145,9 +154,14 @@ export default function PetHealth() {
   const photoInputRef = useRef<HTMLInputElement>(null);
   const journalRef = useRef<HTMLDivElement>(null);
   const remindersRef = useRef<HTMLDivElement>(null);
+  const [showVoice, setShowVoice] = useState(false);
+  const [behaviourDay, setBehaviourDay] = useState<string | null>(null);
+  // Entries added while a day is selected on the calendar are saved on that day.
+  const entryDay = dateFilter && dateFilter < todayKeyLocal() ? dateFilter : null;
+  const stampFor = (day: string | null) => (day ? new Date(`${day}T12:00:00`).toISOString() : new Date().toISOString());
+  const dayLabelFor = (day: string | null) => (day ? new Date(`${day}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) : 'today');
   const openAdd = (type: EntryType) => { setAddType(type); setAddContent(''); setAddDueDate(''); setAddTitle(''); setAddPhoto(''); setAddError(''); setShowAddModal(true); };
   const [listening, setListening] = useState(false);
-  const [dateFilter, setDateFilter] = useState<string | null>(null); // yyyy-mm-dd, or null = show all
   const [editingInterval, setEditingInterval] = useState<'wash' | 'vet' | null>(null);
   const [intervalDraft, setIntervalDraft] = useState('');
   const [showShareModal, setShowShareModal] = useState(false);
@@ -183,7 +197,7 @@ export default function PetHealth() {
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   // This week's date strip (Sun–Sat), and which day's entries to show below it.
-  const toKey = (d: Date) => d.toISOString().slice(0, 10);
+  const toKey = dayKey;
   const todayKey = toKey(new Date());
   const weekDays = useMemo(() => {
     const start = new Date();
@@ -298,10 +312,10 @@ export default function PetHealth() {
       dueDate: addType !== 'weight' && addType !== 'memory' && addDueDate ? addDueDate : undefined,
       title: addType === 'memory' && addTitle.trim() ? addTitle.trim() : undefined,
       photoUrl,
-      createdAt: new Date().toISOString(),
+      createdAt: stampFor(entryDay),
     };
     const { error } = await supabase.from('health_journal').insert({
-      id: entry.id, dog_id: entry.dogId, owner_id: currentUser.id, type: entry.type,
+      id: entry.id, dog_id: entry.dogId, owner_id: currentUser.id, type: entry.type, created_at: entry.createdAt,
       content: entry.content || entry.title || 'Memory', weight_kg: entry.weightKg ?? null, due_date: entry.dueDate ?? null,
       ...(entry.title ? { title: entry.title } : {}),
       ...(entry.photoUrl ? { photo_url: entry.photoUrl } : {}),
@@ -314,18 +328,47 @@ export default function PetHealth() {
     setShowAddModal(false);
   };
 
-  const saveBehaviour = async (b: Behaviour): Promise<string | null> => {
+  const saveBehaviour = async (b: Behaviour, day: string | null = null): Promise<string | null> => {
     if (!selectedDog || !currentUser) return 'Please log in again.';
+    const key = day ?? toKey(new Date());
+    const content = `Energy ${b.energy.toLowerCase()}, appetite ${b.appetite.toLowerCase()}, mood ${b.mood.toLowerCase()}, sleep ${b.sleep.toLowerCase()}.`;
+    // One check-in per dog per day: change that day's check-in if there is one.
+    const existing = dogEntries.find(e => e.type === 'behaviour' && toKey(new Date(e.createdAt)) === key);
+    if (existing) {
+      const { error } = await supabase.from('health_journal').update({ content, details: b }).eq('id', existing.id);
+      if (error) { console.error('behaviour update:', error); return 'Could not save. Please try again.'; }
+      setEntries(prev => prev.map(e => e.id === existing.id ? { ...e, content, details: b } : e));
+      return null;
+    }
     const entry: HealthEntry = {
-      id: crypto.randomUUID(), dogId: selectedDog.id, type: 'behaviour',
-      content: `Energy ${b.energy.toLowerCase()}, appetite ${b.appetite.toLowerCase()}, mood ${b.mood.toLowerCase()}, sleep ${b.sleep.toLowerCase()}.`,
-      details: b, createdAt: new Date().toISOString(),
+      id: crypto.randomUUID(), dogId: selectedDog.id, type: 'behaviour', content, details: b,
+      createdAt: stampFor(key === toKey(new Date()) ? null : key),
     };
     const { error } = await supabase.from('health_journal').insert({
-      id: entry.id, dog_id: entry.dogId, owner_id: currentUser.id, type: 'behaviour', content: entry.content, details: b,
+      id: entry.id, dog_id: entry.dogId, owner_id: currentUser.id, type: 'behaviour', content, details: b, created_at: entry.createdAt,
     });
     if (error) { console.error('behaviour insert:', error); return 'Could not save. Please try again.'; }
-    setEntries(prev => [entry, ...prev]);
+    setEntries(prev => [entry, ...prev].sort((x, y) => y.createdAt.localeCompare(x.createdAt)));
+    return null;
+  };
+
+  const saveVoiceMemo = async (memo: { blob: Blob; ext: string; seconds: number; title: string }): Promise<string | null> => {
+    if (!selectedDog || !currentUser) return 'Please log in again.';
+    const id = crypto.randomUUID();
+    const audioUrl = await uploadVoiceMemo(currentUser.id, id, memo.blob, memo.ext);
+    if (!audioUrl) return 'Could not upload the recording. Check your connection and try again.';
+    const entry: HealthEntry = {
+      id, dogId: selectedDog.id, type: 'voice', title: memo.title || undefined,
+      content: memo.title || `Voice memo (${mmss(memo.seconds)})`, audioUrl,
+      details: { seconds: String(memo.seconds) }, createdAt: stampFor(entryDay),
+    };
+    const { error } = await supabase.from('health_journal').insert({
+      id, dog_id: entry.dogId, owner_id: currentUser.id, type: 'voice', content: entry.content, created_at: entry.createdAt,
+      audio_url: audioUrl, details: entry.details, ...(entry.title ? { title: entry.title } : {}),
+    });
+    if (error) { console.error('voice insert:', error); return 'Could not save the memo. Please try again.'; }
+    setEntries(prev => [entry, ...prev].sort((x, y) => y.createdAt.localeCompare(x.createdAt)));
+    setShowVoice(false);
     return null;
   };
 
@@ -440,10 +483,11 @@ export default function PetHealth() {
             <ArrowLeft className="w-4 h-4 text-ink" />
           </button>
           <div className="flex-1 min-w-0">
-            <h1 className="text-[30px] font-extrabold tracking-tight leading-tight" style={{ color: '#13301F' }}>
+            <h1 className="text-3xl font-extrabold italic leading-tight pr-1"
+              style={{ background: 'linear-gradient(135deg, #1B4332, #52B788)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>
               My Pets Journal
             </h1>
-            <p className="text-sm mt-0.5 text-ink-secondary">Everything about your furry friend, in one place.</p>
+            <p className="text-sm font-medium mt-0.5" style={{ color: '#5A8A70' }}>Everything about your furry friend, in one place.</p>
           </div>
           <button onClick={openShareModal}
             className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 bg-white border border-[#E3EEE7]">
@@ -527,36 +571,15 @@ export default function PetHealth() {
           </div>
         </button>
 
-        {/* Week strip — tap a day to see that day's entries, tap again to show everything */}
-        <div className="bg-white rounded-2xl shadow-sm border border-[#E3EEE7] p-4">
-          <SectionHeading icon={Calendar} title="This week" color="#6D28D9" bg="#F5F3FF"
-            action={dateFilter && (
-              <button onClick={() => setDateFilter(null)} className="text-xs font-bold text-primary shrink-0">Show all</button>
-            )} />
-          <div className="grid grid-cols-7 gap-1.5">
-            {weekDays.map(d => {
-              const key = toKey(d);
-              const isToday = key === todayKey;
-              const isSelected = dateFilter === key;
-              const count = entryCountByDay.get(key) ?? 0;
-              return (
-                <button key={key} onClick={() => setDateFilter(isSelected ? null : key)}
-                  className="flex flex-col items-center gap-1 py-2 rounded-2xl transition-all"
-                  style={isSelected
-                    ? { background: 'linear-gradient(135deg, #6D28D9, #8B5CF6)' }
-                    : { background: 'white', border: isToday ? '1.5px solid #8B5CF6' : '1px solid var(--surface-border, #E5E7EB)' }}>
-                  <span className="text-[9px] font-bold uppercase" style={{ color: isSelected ? 'rgba(255,255,255,0.75)' : '#9CA3AF' }}>
-                    {d.toLocaleDateString('en-GB', { weekday: 'short' }).slice(0, 2)}
-                  </span>
-                  <span className="text-sm font-extrabold" style={{ color: isSelected ? 'white' : isToday ? '#6D28D9' : '#111827' }}>
-                    {d.getDate()}
-                  </span>
-                  <span className="w-1 h-1 rounded-full" style={{ background: count > 0 ? (isSelected ? 'white' : '#8B5CF6') : 'transparent' }} />
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        {/* Journal calendar: what was logged each day; add entries, voice memos and behaviour to any day */}
+        <JournalCalendar
+          entries={dogEntries}
+          selected={dateFilter}
+          onSelect={setDateFilter}
+          onAdd={() => openAdd('memory')}
+          onVoice={() => setShowVoice(true)}
+          onBehaviour={() => setBehaviourDay(dateFilter ?? toKey(new Date()))}
+        />
 
         {/* Journal */}
         <div ref={journalRef} className="bg-white rounded-2xl shadow-sm border border-[#E3EEE7] p-4 scroll-mt-4">
@@ -564,10 +587,15 @@ export default function PetHealth() {
             subtitle="Memories, symptoms, vet visits, weight, medication: everything in one place"
             color="#7C3AED" bg="#F5F3FF"
             action={(
+              <span className="flex items-center gap-3 shrink-0">
+              <button onClick={() => setShowVoice(true)} className="flex items-center gap-1 text-xs font-bold text-purple-700">
+                <Mic className="w-3.5 h-3.5" /> Voice
+              </button>
               <button onClick={() => openAdd('memory')}
                 className="flex items-center gap-1 text-xs font-bold text-primary shrink-0">
                 <Plus className="w-3.5 h-3.5" /> Add
               </button>
+              </span>
             )} />
 
           {dateFilter && visibleEntries.length === 0 ? (
@@ -580,7 +608,7 @@ export default function PetHealth() {
               <p className="font-bold text-ink mt-3 text-sm">Nothing logged yet</p>
               <p className="text-xs text-ink-muted mt-1 mb-4">Tap below to add your first note</p>
               <div className="flex flex-wrap justify-center gap-2">
-                {ENTRY_TYPES.filter(t => t.value !== 'weight' && t.value !== 'behaviour').map(t => (
+                {ENTRY_TYPES.filter(t => t.value !== 'weight' && t.value !== 'behaviour' && t.value !== 'voice').map(t => (
                   <button key={t.value} onClick={() => openAdd(t.value)}
                     className="flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold border-2 transition-all"
                     style={{ borderColor: t.color, color: t.color, background: t.bg }}>
@@ -612,6 +640,7 @@ export default function PetHealth() {
                         </div>
                         {entry.title && <p className="text-sm font-extrabold text-ink">{entry.title}</p>}
                         {entry.content && entry.content !== entry.title && <p className="text-sm text-ink leading-relaxed">{entry.content}</p>}
+                        {entry.audioUrl && <audio src={entry.audioUrl} controls preload="none" className="w-full mt-2 h-10" />}
                         {entry.photoUrl && (
                           <a href={entry.photoUrl} target="_blank" rel="noopener noreferrer" className="block mt-2">
                             <img src={entry.photoUrl} alt="" loading="lazy" className="w-full max-h-56 object-cover rounded-xl" />
@@ -752,6 +781,17 @@ export default function PetHealth() {
 
       </div>
 
+      {showVoice && selectedDog && (
+        <VoiceMemoSheet dogName={selectedDog.name} dayLabel={dayLabelFor(entryDay)} onClose={() => setShowVoice(false)} onSave={saveVoiceMemo} />
+      )}
+      {behaviourDay && selectedDog && (
+        <BehaviourSheet dogName={selectedDog.name}
+          dayLabel={behaviourDay === toKey(new Date()) ? 'today' : `on ${dayLabelFor(behaviourDay)}`}
+          initial={dogEntries.find(e => e.type === 'behaviour' && toKey(new Date(e.createdAt)) === behaviourDay)?.details as Partial<Behaviour> | undefined}
+          onClose={() => setBehaviourDay(null)}
+          onSave={async b => { const e = await saveBehaviour(b, behaviourDay); if (!e) setBehaviourDay(null); return e; }} />
+      )}
+
       {/* ── Add Entry Modal ── */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-sm px-4 pb-4"
@@ -761,7 +801,7 @@ export default function PetHealth() {
               <div>
                 <h2 className="font-extrabold text-ink text-base">Add to Journal</h2>
                 <p className="text-xs text-ink-muted mt-0.5">
-                  Log anything about {selectedDog?.name || 'your pet'}'s health — the more detail, the better.
+                  {entryDay ? `Saving to ${dayLabelFor(entryDay)}.` : `Log anything about ${selectedDog?.name || 'your pet'}'s health. The more detail, the better.`}
                 </p>
               </div>
               <button onClick={() => setShowAddModal(false)}
@@ -773,7 +813,7 @@ export default function PetHealth() {
               <div>
                 <p className="text-[11px] font-bold text-ink-muted uppercase tracking-wide mb-2">What kind of entry?</p>
                 <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
-                  {ENTRY_TYPES.filter(t => t.value !== 'behaviour').map(t => (
+                  {ENTRY_TYPES.filter(t => t.value !== 'behaviour' && t.value !== 'voice').map(t => (
                     <button key={t.value} onClick={() => setAddType(t.value)}
                       className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0"
                       style={addType === t.value

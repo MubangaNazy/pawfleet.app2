@@ -11,6 +11,7 @@ const DOT: Record<string, string> = {
   grooming: '#0D9488', vaccination: '#DB2777', weight: '#7C3AED', voice: '#9333EA',
 };
 const MOOD_EMOJI: Record<string, string> = { Playful: '😄', Calm: '😌', Low: '😔', Anxious: '😟' };
+const MOOD_TINT: Record<string, string> = { Playful: '#FCE7F3', Calm: '#DCFCE7', Low: '#E0E7FF', Anxious: '#FEF3C7' };
 export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export default function JournalCalendar({ entries, selected, onSelect, onAdd, onVoice, onBehaviour }: {
@@ -37,19 +38,19 @@ export default function JournalCalendar({ entries, selected, onSelect, onAdd, on
   const future = sel > todayK;
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-[#E3EEE7] overflow-hidden">
-      <div className="flex items-center justify-between px-4 pt-4 pb-2">
-        <p className="text-[15px] font-extrabold flex items-center gap-2" style={{ color: '#1B4332' }}>
-          <CalendarDays className="w-5 h-5" /> Journal calendar
+    <div className="bg-white rounded-2xl overflow-hidden shadow-[0_8px_24px_rgba(27,67,50,0.10)]">
+      <div className="flex items-center justify-between px-4 py-3" style={{ background: 'linear-gradient(135deg,#1B4332,#2B8A50)' }}>
+        <p className="text-[15px] font-extrabold flex items-center gap-2 text-white">
+          <span className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center"><CalendarDays className="w-[18px] h-[18px]" /></span> Journal calendar
         </p>
-        <div className="flex items-center gap-1">
-          <button type="button" onClick={() => setMonth(m => subMonths(m, 1))} aria-label="Previous month" className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-surface-hover"><ChevronLeft className="w-4 h-4" /></button>
-          <span className="text-sm font-bold text-ink w-28 text-center">{format(month, 'MMMM yyyy')}</span>
-          <button type="button" onClick={() => setMonth(m => addMonths(m, 1))} aria-label="Next month" className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-surface-hover"><ChevronRight className="w-4 h-4" /></button>
+        <div className="flex items-center gap-1 text-white">
+          <button type="button" onClick={() => setMonth(m => subMonths(m, 1))} aria-label="Previous month" className="w-8 h-8 rounded-lg flex items-center justify-center bg-white/10 hover:bg-white/20"><ChevronLeft className="w-4 h-4" /></button>
+          <span className="text-sm font-bold w-28 text-center">{format(month, 'MMMM yyyy')}</span>
+          <button type="button" onClick={() => setMonth(m => addMonths(m, 1))} aria-label="Next month" className="w-8 h-8 rounded-lg flex items-center justify-center bg-white/10 hover:bg-white/20"><ChevronRight className="w-4 h-4" /></button>
         </div>
       </div>
 
-      <div className="grid grid-cols-7 px-2">
+      <div className="grid grid-cols-7 px-2 pt-2">
         {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => <div key={i} className="text-center text-[10px] font-bold text-ink-muted py-1">{d}</div>)}
       </div>
       <div className="grid grid-cols-7 gap-0.5 px-2 pb-3">
@@ -62,8 +63,8 @@ export default function JournalCalendar({ entries, selected, onSelect, onAdd, on
           const isSel = k === sel;
           return (
             <button key={k} type="button" onClick={() => onSelect(selected === k ? null : k)}
-              className={`relative h-12 rounded-xl flex flex-col items-center justify-center transition-all ${isSel ? 'text-white shadow-sm' : isToday(d) ? 'bg-[#EBF5EF]' : 'hover:bg-surface-hover'} ${isSameMonth(d, month) ? '' : 'opacity-40'}`}
-              style={isSel ? { background: 'linear-gradient(135deg,#1B4332,#2B8A50)' } : undefined}>
+              className={`relative h-12 rounded-xl flex flex-col items-center justify-center transition-all ${isSel ? 'text-white shadow-md scale-105' : 'hover:brightness-95'} ${isToday(d) && !isSel ? 'ring-2 ring-[#52B788]' : ''} ${isSameMonth(d, month) ? '' : 'opacity-40'}`}
+              style={isSel ? { background: 'linear-gradient(135deg,#1B4332,#2B8A50)' } : mood ? { background: MOOD_TINT[mood] ?? '#F0FDF4' } : list.length ? { background: '#F4F9F6' } : undefined}>
               {mood && <span className="absolute -top-0.5 -right-0.5 text-[11px] pf-card-in">{MOOD_EMOJI[mood] ?? '🐾'}</span>}
               <span className={`text-sm font-bold ${isSel ? 'text-white' : isToday(d) ? 'text-primary' : 'text-ink'}`}>{d.getDate()}</span>
               <span className="flex gap-0.5 h-1.5 mt-0.5">
@@ -75,7 +76,7 @@ export default function JournalCalendar({ entries, selected, onSelect, onAdd, on
       </div>
 
       {/* Selected day */}
-      <div className="border-t border-[#E3EEE7] px-4 py-3 bg-[#F8FBF9]">
+      <div className="px-4 py-3" style={{ background: 'linear-gradient(180deg,#F0FAF3,#FFFFFF)' }}>
         <div className="flex items-center justify-between gap-2">
           <p className="text-sm font-extrabold" style={{ color: '#1B4332' }}>
             {sel === todayK ? 'Today' : format(new Date(`${sel}T12:00:00`), 'EEEE d MMMM')}
@@ -90,9 +91,9 @@ export default function JournalCalendar({ entries, selected, onSelect, onAdd, on
           <p className="text-xs text-ink-muted mt-2">You can add entries for today or earlier days.</p>
         ) : (
           <div className="grid grid-cols-3 gap-2 mt-2.5">
-            <button type="button" onClick={onAdd} className="h-10 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-1" style={{ background: '#1B4332' }}><Plus className="w-3.5 h-3.5" /> Entry</button>
-            <button type="button" onClick={onVoice} className="h-10 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border-2 border-[#DDE9E2] bg-white text-ink"><Mic className="w-3.5 h-3.5 text-purple-600" /> Voice memo</button>
-            <button type="button" onClick={onBehaviour} className="h-10 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border-2 border-[#DDE9E2] bg-white text-ink"><HeartPulse className="w-3.5 h-3.5 text-primary" /> {selBehaviour ? 'Edit mood' : 'Behaviour'}</button>
+            <button type="button" onClick={onAdd} className="h-10 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-1" style={{ background: 'linear-gradient(135deg,#1B4332,#2B8A50)' }}><Plus className="w-3.5 h-3.5" /> Entry</button>
+            <button type="button" onClick={onVoice} className="h-10 rounded-xl text-xs font-bold flex items-center justify-center gap-1 text-white" style={{ background: 'linear-gradient(135deg,#7E22CE,#A855F7)' }}><Mic className="w-3.5 h-3.5" /> Voice memo</button>
+            <button type="button" onClick={onBehaviour} className="h-10 rounded-xl text-xs font-bold flex items-center justify-center gap-1 text-white" style={{ background: 'linear-gradient(135deg,#DB2777,#F472B6)' }}><HeartPulse className="w-3.5 h-3.5" /> {selBehaviour ? 'Edit mood' : 'Behaviour'}</button>
           </div>
         )}
       </div>

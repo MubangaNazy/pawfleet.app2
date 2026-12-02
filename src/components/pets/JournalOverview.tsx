@@ -16,11 +16,11 @@ export interface ReminderLite { key: string; label: string; status: 'never' | 'o
 export type Behaviour = { energy: string; appetite: string; mood: string; sleep: string };
 
 const GREEN = '#1B4332';
-const BEHAVIOUR_FIELDS: { key: keyof Behaviour; label: string; icon: typeof Zap; options: string[]; good: string[] }[] = [
-  { key: 'energy',   label: 'Energy',   icon: Zap,       options: ['Low', 'Normal', 'High'],             good: ['Normal', 'High'] },
-  { key: 'appetite', label: 'Appetite', icon: Utensils,  options: ['Poor', 'Normal', 'Hungry'],          good: ['Normal', 'Hungry'] },
-  { key: 'mood',     label: 'Mood',     icon: Smile,     options: ['Low', 'Calm', 'Playful', 'Anxious'], good: ['Calm', 'Playful'] },
-  { key: 'sleep',    label: 'Sleep',    icon: BedDouble, options: ['Poor', 'Okay', 'Good'],              good: ['Okay', 'Good'] },
+const BEHAVIOUR_FIELDS: { key: keyof Behaviour; label: string; icon: typeof Zap; options: string[]; good: string[]; color: string; bg: string }[] = [
+  { key: 'energy',   label: 'Energy',   icon: Zap,       options: ['Low', 'Normal', 'High'],             good: ['Normal', 'High'], color: '#D97706', bg: '#FEF3C7' },
+  { key: 'appetite', label: 'Appetite', icon: Utensils,  options: ['Poor', 'Normal', 'Hungry'],          good: ['Normal', 'Hungry'], color: '#EA580C', bg: '#FFEDD5' },
+  { key: 'mood',     label: 'Mood',     icon: Smile,     options: ['Low', 'Calm', 'Playful', 'Anxious'], good: ['Calm', 'Playful'], color: '#DB2777', bg: '#FCE7F3' },
+  { key: 'sleep',    label: 'Sleep',    icon: BedDouble, options: ['Poor', 'Okay', 'Good'],              good: ['Okay', 'Good'], color: '#4F46E5', bg: '#E0E7FF' },
 ];
 /** "Good" when every answer is a good one, "Okay" with one off, "Watch" otherwise. */
 export const behaviourScore = (b?: Partial<Behaviour>) => {
@@ -77,14 +77,18 @@ export default function JournalOverview({ dog, entries, reminders, walks, onAdd,
   const vetService = vetLines[0]?.replace('VET BOOKING: ', '') || 'Vet appointment';
   const vetClinic = vetLines.find(l => l.startsWith('📍 Clinic:'))?.replace('📍 Clinic: ', '');
 
-  const tile = 'bg-white rounded-2xl p-3.5 flex items-center gap-3 text-left border border-[#E3EEE7] shadow-[0_2px_10px_rgba(27,67,50,0.05)] active:scale-[0.98] transition-transform';
+  const tile = 'rounded-2xl p-3 flex items-center gap-2.5 text-left border border-white shadow-[0_4px_14px_rgba(27,67,50,0.08)] active:scale-[0.98] transition-transform';
+  const chip = (bg: string) => ({ background: bg });
 
   return (
     <div className="space-y-3.5">
       {/* Pet card */}
-      <div className="relative bg-white rounded-[28px] p-4 flex items-center gap-4 border border-[#E3EEE7] shadow-[0_6px_24px_rgba(27,67,50,0.08)] pf-card-in">
+      <div className="relative overflow-hidden rounded-[28px] p-4 flex items-center gap-4 border border-white shadow-[0_10px_30px_rgba(27,67,50,0.12)] pf-card-in"
+        style={{ background: 'linear-gradient(135deg, #FFFFFF 0%, #F0FAF3 55%, #DDF3E5 100%)' }}>
+        <PawPrint className="absolute -right-4 -bottom-5 w-28 h-28 rotate-[-18deg] pointer-events-none" style={{ color: '#2B8A50', opacity: 0.08 }} />
+        <PawPrint className="absolute right-16 -top-3 w-12 h-12 rotate-12 pointer-events-none" style={{ color: '#2B8A50', opacity: 0.07 }} />
         <div className="relative shrink-0">
-          <div className="w-[104px] h-[104px] rounded-full overflow-hidden bg-[#EBF5EF] flex items-center justify-center ring-4 ring-white shadow-md">
+          <div className="w-[104px] h-[104px] rounded-full overflow-hidden bg-[#EBF5EF] flex items-center justify-center ring-4 ring-white shadow-lg" style={{ boxShadow: '0 0 0 4px #fff, 0 0 0 7px #BBE5CB, 0 10px 24px rgba(27,67,50,0.25)' }}>
             {dog.imageUrl ? <img src={dog.imageUrl} alt={dog.name} className="w-full h-full object-cover" /> : <PawPrint className="w-10 h-10 text-primary/40" />}
           </div>
           <span className="absolute bottom-1 right-1 w-7 h-7 rounded-full flex items-center justify-center border-2 border-white" style={{ background: health.label === 'Healthy' ? '#2B8A50' : '#D97706' }}>
@@ -103,33 +107,33 @@ export default function JournalOverview({ dog, entries, reminders, walks, onAdd,
 
       {/* Four tiles */}
       <div className="grid grid-cols-2 gap-3">
-        <button type="button" className={tile} onClick={() => navigate(`/owner/vet-booking?dog=${dog.id}`)}>
-          <CalendarDays className="w-9 h-9 shrink-0" style={{ color: GREEN }} strokeWidth={1.6} />
-          <span className="min-w-0 flex-1"><span className="block text-lg font-extrabold text-ink leading-tight">{nextVet ? format(nextVet, 'd MMM') : 'Book'}</span><span className="block text-xs text-ink-muted">{vetBooking ? 'Next vet visit' : nextVet ? 'Vet check due' : 'No vet visit yet'}</span></span>
+        <button type="button" className={tile} style={{ background: 'linear-gradient(135deg,#EFF6FF,#FFFFFF)' }} onClick={() => navigate(`/owner/vet-booking?dog=${dog.id}`)}>
+          <span className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0" style={chip('#DBEAFE')}><CalendarDays className="w-6 h-6" style={{ color: '#2563EB' }} /></span>
+          <span className="min-w-0 flex-1"><span className="block text-lg font-extrabold leading-tight" style={{ color: '#1E3A8A' }}>{nextVet ? format(nextVet, 'd MMM') : 'Book'}</span><span className="block text-xs text-ink-muted">{vetBooking ? 'Next vet visit' : nextVet ? 'Vet check due' : 'No vet visit yet'}</span></span>
           <ChevronRight className="w-4 h-4 text-ink-muted shrink-0" />
         </button>
-        <button type="button" className={tile} onClick={() => setShowBehaviour(true)}>
-          <HeartPulse className="w-9 h-9 shrink-0" style={{ color: GREEN }} strokeWidth={1.6} />
-          <span className="min-w-0 flex-1"><span className="block text-lg font-extrabold text-ink leading-tight">{score ?? 'Log'}</span><span className="block text-xs text-ink-muted">Recent behaviour</span></span>
+        <button type="button" className={tile} style={{ background: 'linear-gradient(135deg,#FDF2F8,#FFFFFF)' }} onClick={() => setShowBehaviour(true)}>
+          <span className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0" style={chip('#FCE7F3')}><HeartPulse className="w-6 h-6" style={{ color: '#DB2777' }} /></span>
+          <span className="min-w-0 flex-1"><span className="block text-lg font-extrabold leading-tight" style={{ color: '#9D174D' }}>{score ?? 'Log'}</span><span className="block text-xs text-ink-muted">Recent behaviour</span></span>
           <ChevronRight className="w-4 h-4 text-ink-muted shrink-0" />
         </button>
-        <button type="button" className={tile} onClick={onSeeReminders}>
-          <Syringe className="w-9 h-9 shrink-0" style={{ color: GREEN }} strokeWidth={1.6} />
-          <span className="min-w-0 flex-1"><span className="block text-lg font-extrabold text-ink leading-tight">{upcomingReminders}</span><span className="block text-xs text-ink-muted">Upcoming reminders</span></span>
+        <button type="button" className={tile} style={{ background: 'linear-gradient(135deg,#FFFBEB,#FFFFFF)' }} onClick={onSeeReminders}>
+          <span className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0" style={chip('#FEF3C7')}><Syringe className="w-6 h-6" style={{ color: '#D97706' }} /></span>
+          <span className="min-w-0 flex-1"><span className="block text-lg font-extrabold leading-tight" style={{ color: '#92400E' }}>{upcomingReminders}</span><span className="block text-xs text-ink-muted">Upcoming reminders</span></span>
           <ChevronRight className="w-4 h-4 text-ink-muted shrink-0" />
         </button>
-        <button type="button" className={tile} onClick={onSeeAll}>
-          <BookHeart className="w-9 h-9 shrink-0" style={{ color: GREEN }} strokeWidth={1.6} />
-          <span className="min-w-0 flex-1"><span className="block text-lg font-extrabold text-ink leading-tight">{entries.length}</span><span className="block text-xs text-ink-muted">Journal entries</span></span>
+        <button type="button" className={tile} style={{ background: 'linear-gradient(135deg,#ECFDF5,#FFFFFF)' }} onClick={onSeeAll}>
+          <span className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0" style={chip('#D1FAE5')}><BookHeart className="w-6 h-6" style={{ color: '#059669' }} /></span>
+          <span className="min-w-0 flex-1"><span className="block text-lg font-extrabold leading-tight" style={{ color: '#065F46' }}>{entries.length}</span><span className="block text-xs text-ink-muted">Journal entries</span></span>
           <ChevronRight className="w-4 h-4 text-ink-muted shrink-0" />
         </button>
       </div>
 
       {/* Upcoming vet appointment */}
-      <div className="bg-white rounded-2xl overflow-hidden border border-[#E3EEE7]">
-        <div className="flex items-center gap-2.5 px-4 py-3 bg-[#EBF5EF]">
-          <CalendarCheck className="w-5 h-5" style={{ color: GREEN }} />
-          <p className="text-[15px] font-extrabold" style={{ color: GREEN }}>Upcoming vet appointment</p>
+      <div className="bg-white rounded-2xl overflow-hidden shadow-[0_6px_20px_rgba(27,67,50,0.10)]">
+        <div className="flex items-center gap-2.5 px-4 py-3" style={{ background: 'linear-gradient(135deg,#1B4332,#2B8A50)' }}>
+          <span className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center"><CalendarCheck className="w-[18px] h-[18px] text-white" /></span>
+          <p className="text-[15px] font-extrabold text-white">Upcoming vet appointment</p>
         </div>
         {vetBooking ? (
           <div className="px-4 py-3.5">
@@ -152,17 +156,18 @@ export default function JournalOverview({ dog, entries, reminders, walks, onAdd,
       </div>
 
       {/* Daily behaviour */}
-      <div className="bg-white rounded-2xl p-4 border border-[#E3EEE7]">
+      <div className="bg-white rounded-2xl p-4 shadow-[0_6px_20px_rgba(27,67,50,0.08)]">
         <div className="flex items-center justify-between mb-3">
-          <p className="text-[15px] font-extrabold flex items-center gap-2" style={{ color: GREEN }}><BarChart3 className="w-5 h-5" /> {dog.name}'s daily behaviour</p>
+          <p className="text-[15px] font-extrabold flex items-center gap-2" style={{ color: GREEN }}><span className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ background: '#EBF5EF' }}><BarChart3 className="w-[18px] h-[18px]" /></span> {dog.name}'s daily behaviour</p>
           <button type="button" onClick={() => setShowBehaviour(true)} className="text-xs font-bold text-primary">{lastBehaviour && dayText(lastBehaviour.createdAt) === 'Today' ? 'Update' : 'Log today'}</button>
         </div>
-        <div className="grid grid-cols-4 divide-x divide-[#E3EEE7]">
+        <div className="grid grid-cols-4 gap-2">
           {BEHAVIOUR_FIELDS.map(f => (
-            <button key={f.key} type="button" onClick={() => setShowBehaviour(true)} className="flex flex-col items-center gap-1 px-1">
-              <f.icon className="w-6 h-6" style={{ color: GREEN }} />
-              <span className="text-[11px] text-primary">{f.label}</span>
-              <span className="text-sm font-bold text-ink">{behaviour?.[f.key] ?? '—'}</span>
+            <button key={f.key} type="button" onClick={() => setShowBehaviour(true)}
+              className="flex flex-col items-center gap-1 py-2.5 rounded-2xl active:scale-95 transition-transform" style={{ background: f.bg }}>
+              <span className="w-9 h-9 rounded-full bg-white flex items-center justify-center shadow-sm"><f.icon className="w-5 h-5" style={{ color: f.color }} /></span>
+              <span className="text-[10px] font-semibold" style={{ color: f.color }}>{f.label}</span>
+              <span className="text-[13px] font-extrabold text-ink">{behaviour?.[f.key] ?? '—'}</span>
             </button>
           ))}
         </div>
@@ -170,7 +175,7 @@ export default function JournalOverview({ dog, entries, reminders, walks, onAdd,
       </div>
 
       {/* Recent journal entries */}
-      <div className="bg-white rounded-2xl p-4 border border-[#E3EEE7]">
+      <div className="bg-white rounded-2xl p-4 shadow-[0_6px_20px_rgba(27,67,50,0.08)]">
         <div className="flex items-center justify-between mb-2">
           <p className="text-lg font-extrabold" style={{ color: GREEN }}>Recent journal entries</p>
           {entries.length > 0 && <button type="button" onClick={onSeeAll} className="text-sm font-bold text-primary">See all →</button>}
@@ -188,7 +193,7 @@ export default function JournalOverview({ dog, entries, reminders, walks, onAdd,
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="font-extrabold text-ink truncate">{m.title || (m.type === 'voice' ? 'Voice memo' : m.content.split('\n')[0].slice(0, 40))}</p>
-                  <p className="text-xs text-ink-muted">{dayText(m.createdAt)} • {TYPE_NAME[m.type] ?? 'Note'}</p>
+                  <p className="text-xs text-ink-muted flex items-center gap-1.5">{dayText(m.createdAt)} <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold" style={{ background: (TYPE_TINT[m.type] ?? TYPE_TINT.note).bg, color: (TYPE_TINT[m.type] ?? TYPE_TINT.note).color }}>{TYPE_NAME[m.type] ?? 'Note'}</span></p>
                   {m.title && <p className="text-sm text-ink-secondary truncate">{m.content}</p>}
                 </div>
                 <ChevronRight className="w-4 h-4 text-ink-muted shrink-0" />
@@ -199,13 +204,14 @@ export default function JournalOverview({ dog, entries, reminders, walks, onAdd,
       </div>
 
       {/* Create a new memory */}
-      <div className="rounded-2xl p-4 flex items-center gap-3 border border-[#D5E8DC]" style={{ background: 'linear-gradient(135deg,#EBF5EF,#F4F9F6)' }}>
-        <div className="w-12 h-12 rounded-full bg-white flex items-center justify-center shrink-0"><Camera className="w-6 h-6" style={{ color: GREEN }} /></div>
+      <div className="relative overflow-hidden rounded-2xl p-4 flex items-center gap-3 shadow-[0_10px_26px_rgba(27,67,50,0.30)]" style={{ background: 'linear-gradient(135deg,#0E2A1C,#1B4332 55%,#2B8A50)' }}>
+        <PawPrint className="absolute -right-3 -top-4 w-20 h-20 rotate-12 pointer-events-none text-white" style={{ opacity: 0.07 }} />
+        <div className="w-12 h-12 rounded-full bg-white/15 flex items-center justify-center shrink-0"><Camera className="w-6 h-6 text-white" /></div>
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-extrabold" style={{ color: GREEN }}>Create a new memory ❤️</p>
-          <p className="text-[11px] text-ink-muted leading-snug">Capture {dog.name}'s daily moments, behaviour and health updates.</p>
+          <p className="text-sm font-extrabold text-white">Create a new memory ❤️</p>
+          <p className="text-[11px] text-white/70 leading-snug">Capture {dog.name}'s daily moments, behaviour and health updates.</p>
         </div>
-        <button type="button" onClick={() => onAdd('memory')} className="px-4 h-11 rounded-full text-sm font-bold text-white flex items-center gap-1 shrink-0" style={{ background: GREEN }}>
+        <button type="button" onClick={() => onAdd('memory')} className="relative px-4 h-11 rounded-full text-sm font-extrabold flex items-center gap-1 shrink-0 bg-white" style={{ color: GREEN }}>
           <Plus className="w-4 h-4" /> Add entry
         </button>
       </div>
@@ -218,6 +224,12 @@ export default function JournalOverview({ dog, entries, reminders, walks, onAdd,
     </div>
   );
 }
+
+const TYPE_TINT: Record<string, { bg: string; color: string }> = {
+  memory: { bg: '#DCFCE7', color: '#166534' }, note: { bg: '#F3F4F6', color: '#374151' }, symptom: { bg: '#FEF3C7', color: '#B45309' },
+  vet_visit: { bg: '#DBEAFE', color: '#1D4ED8' }, medication: { bg: '#D1FAE5', color: '#065F46' }, grooming: { bg: '#CCFBF1', color: '#0F766E' },
+  vaccination: { bg: '#FCE7F3', color: '#BE185D' }, weight: { bg: '#EDE9FE', color: '#6D28D9' }, voice: { bg: '#F3E8FF', color: '#7E22CE' },
+};
 
 const TYPE_NAME: Record<string, string> = {
   memory: 'Memory', note: 'Note', symptom: 'Symptom', vet_visit: 'Vet visit', medication: 'Medication',
@@ -240,12 +252,12 @@ export function BehaviourSheet({ dogName, initial, onClose, onSave, dayLabel = '
         </div>
         {BEHAVIOUR_FIELDS.map(f => (
           <div key={f.key}>
-            <p className="text-xs font-bold text-ink-muted uppercase tracking-wider mb-1.5 flex items-center gap-1.5"><f.icon className="w-3.5 h-3.5" /> {f.label}</p>
+            <p className="text-xs font-bold uppercase tracking-wider mb-1.5 flex items-center gap-1.5" style={{ color: f.color }}><f.icon className="w-3.5 h-3.5" /> {f.label}</p>
             <div className="flex gap-2">
               {f.options.map(o => (
                 <button key={o} type="button" onClick={() => setB(prev => ({ ...prev, [f.key]: o }))}
-                  className={`flex-1 h-10 rounded-xl text-sm font-bold border-2 ${b[f.key] === o ? 'text-white border-transparent' : 'bg-white text-ink border-[#DDE9E2]'}`}
-                  style={b[f.key] === o ? { background: GREEN } : undefined}>{o}</button>
+                  className={`flex-1 h-10 rounded-xl text-sm font-bold border-2 transition-all ${b[f.key] === o ? 'text-white border-transparent scale-[1.03]' : 'text-ink border-transparent'}`}
+                  style={b[f.key] === o ? { background: f.color } : { background: f.bg }}>{o}</button>
               ))}
             </div>
           </div>

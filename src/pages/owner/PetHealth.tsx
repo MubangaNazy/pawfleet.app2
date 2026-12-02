@@ -627,10 +627,9 @@ export default function PetHealth() {
               {visibleEntries.map(entry => {
                 const conf = ENTRY_TYPES.find(t => t.value === entry.type) ?? ENTRY_TYPES[0];
                 return (
-                  <div key={entry.id} className="rounded-2xl border border-surface-border p-4" style={{ background: '#FAFAFB' }}>
+                  <div key={entry.id} className="rounded-2xl p-4" style={{ background: `linear-gradient(135deg, ${conf.bg}, #FFFFFF 70%)`, borderLeft: `4px solid ${conf.color}` }}>
                     <div className="flex items-start gap-3">
-                      <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-lg"
-                        style={{ background: conf.bg }}>
+                      <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-lg bg-white shadow-sm">
                         {conf.emoji}
                       </div>
                       <div className="flex-1 min-w-0">

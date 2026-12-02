@@ -3,7 +3,7 @@
 
 import { apiPost } from './api';
 
-export type PaymentKind = 'shop_order' | 'walk' | 'subscription' | 'groom_plan';
+export type PaymentKind = 'shop_order' | 'walk' | 'subscription' | 'groom_plan' | 'plan';
 export type Operator = 'airtel' | 'mtn' | 'zamtel';
 export type IntentStatus = 'pending' | 'successful' | 'failed' | 'expired';
 

@@ -43,8 +43,8 @@ export const PLANS: PlanDef[] = [
       { label: 'Recurring care', price: 900, per: 'month', details: ['12 visits a month', '30 minutes per visit', 'Choose your days'] },
       { label: 'Vacation & short-term', price: 120, per: 'visit', details: ['Pick start and end dates', '1 to 3 visits a day', 'See the trip total before you pay'] },
     ],
-    bookPath: null,
-    bookLabel: 'Launching soon',
+    bookPath: '/owner/plans/dog-care/checkout',
+    bookLabel: 'Choose days & pay',
   },
   {
     id: 'grooming',
@@ -79,8 +79,8 @@ export const PLANS: PlanDef[] = [
       { label: '3 walks a week', price: 1500, per: 'month', details: ['12 walks a month', '30 minutes each'] },
       { label: 'Every weekday', price: 2400, per: 'month', details: ['20 walks a month', '30 minutes each'] },
     ],
-    bookPath: '/owner/request',
-    bookLabel: 'Book a walk',
+    bookPath: '/owner/plans/walking/checkout',
+    bookLabel: 'Choose days & pay',
   },
 ];
 

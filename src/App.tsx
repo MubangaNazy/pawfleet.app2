@@ -26,6 +26,7 @@ const AdminPartners    = lazy(() => import('./pages/admin/Partners'));
 const AdminAdoptions   = lazy(() => import('./pages/admin/Adoptions'));
 const AdminApplications = lazy(() => import('./pages/admin/Applications'));
 const AdminTrails       = lazy(() => import('./pages/admin/Trails'));
+const PlanCheckout      = lazy(() => import('./pages/owner/PlanCheckout'));
 const AdminHistory     = lazy(() => import('./pages/admin/History'));
 const AdminAnalytics   = lazy(() => import('./pages/admin/Analytics'));
 const AdminProfitMgmt  = lazy(() => import('./pages/admin/ProfitManagement'));
@@ -356,6 +357,7 @@ function AppRoutes() {
         <Route path="adopt"        element={<AdoptPet />} />
         <Route path="marketplace"  element={<Navigate to="/owner/adopt" replace />} />
         <Route path="plans/:planId" element={<PlanDetail />} />
+        <Route path="plans/:planId/checkout" element={<PlanCheckout />} />
         <Route path="pet-health"   element={<PetHealth />} />
       </Route>
 

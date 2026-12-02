@@ -61,12 +61,18 @@ export default function HomeGrooming() {
   const [paid, setPaid] = useState(false);
 
   const selectedPkg = PACKAGES.find(p => p.id === pkg)!;
+  // A chosen groomer's own price counts as their Full Groom price; the other home packages scale from it.
+  // No groomer chosen (first available) = PawFleet's standard prices. Vet clinic grooming is always the clinic price.
+  const pickedGroomer = data.users.find(u => u.id === groomerId);
+  const groomerRate = pickedGroomer && isGroomer(pickedGroomer) ? pickedGroomer.pricing?.grooming : undefined;
+  const FULL_GROOM_REF = PACKAGES.find(p => p.id === 'full_groom')?.price ?? 399;
+  const pkgPrice = (p: typeof PACKAGES[number]) => (p.isVet || !groomerRate ? p.price : Math.max(50, Math.round(p.price * groomerRate / FULL_GROOM_REF)));
   const isVetGrooming = selectedPkg?.isVet;
   const activePlan = isVetGrooming ? '' : plan;
   const planMeta = GROOM_PLANS.find(p => p.id === activePlan);
   const visitsPerMonth = activePlan === 'fortnightly' ? 2 : activePlan === 'monthly' ? 1 : 0;
   // Price of one visit for all chosen dogs, then for the whole month on a plan.
-  const perDogBefore = selectedPkg ? selectedPkg.price : 0;
+  const perDogBefore = selectedPkg ? pkgPrice(selectedPkg) : 0;
   const beforePlan = perDogBefore * dogCount + (needsSedation && isVetGrooming ? SEDATION_FEE : 0);
   const visitPrice = planPrice(beforePlan, activePlan);
   const totalPrice = visitsPerMonth ? visitPrice * visitsPerMonth : visitPrice;
@@ -326,7 +332,7 @@ export default function HomeGrooming() {
                   <p className="text-xs text-ink-muted">{p.desc}</p>
                 </div>
                 <p className="font-extrabold text-sm shrink-0" style={{ color: pkg === p.id ? '#1B4332' : '#374151' }}>
-                  K{p.price}
+                  K{pkgPrice(p)}
                 </p>
               </button>
             ))}
@@ -486,7 +492,7 @@ export default function HomeGrooming() {
             plain dog walkers, so this list is always a real groomer search, not a general walker one. */}
         <div className="bg-white rounded-2xl shadow-sm border border-[#DDE9E2] p-4">
           <p className="text-xs font-bold text-ink-muted uppercase tracking-wider mb-1">Groomers near you</p>
-          <p className="text-xs text-ink-muted mb-3">Pick one, or leave it and the first available groomer will accept.</p>
+          <p className="text-xs text-ink-muted mb-3">Pick one to pay their price, or leave it and the first available groomer accepts at PawFleet's standard price.</p>
           {groomers.length === 0 ? (
             <div className="rounded-2xl border-2 border-dashed border-[#DDE9E2] p-4 text-center">
               <p className="text-sm font-semibold text-ink">No groomers listed yet</p>
@@ -507,6 +513,7 @@ export default function HomeGrooming() {
                     <p className="text-[11px] font-medium" style={{ color: isLive ? '#16A34A' : '#9CA3AF' }}>
                       {isLive ? '● Live now' : '○ Offline'}{distKm != null ? ` · ${formatKm(distKm)} away` : ''}
                     </p>
+                    {g.pricing?.grooming != null && <p className="text-[11px] font-bold text-ink">Full Groom K{g.pricing.grooming}</p>}
                   </div>
                   <button type="button" aria-label={`Message ${g.name}`}
                     onClick={e => { e.stopPropagation(); navigate(`/owner/dm/${g.id}`); }}
@@ -538,8 +545,11 @@ export default function HomeGrooming() {
         <div className="rounded-2xl p-4 border border-[#DDE9E2] bg-white shadow-sm">
           <div className="flex items-center justify-between mb-1">
             <p className="text-sm font-bold text-ink">{isVetGrooming ? 'Vet Clinic Grooming' : 'Home Grooming'}</p>
-            <p className="text-sm font-semibold text-ink-muted">K{selectedPkg.price}{dogCount > 1 ? ` × ${dogCount} dogs` : ''}</p>
+            <p className="text-sm font-semibold text-ink-muted">K{pkgPrice(selectedPkg)}{dogCount > 1 ? ` × ${dogCount} dogs` : ''}</p>
           </div>
+          {groomerRate && !isVetGrooming && (
+            <p className="text-[11px] text-ink-muted mb-1">Price set by {pickedGroomer?.name.split(' ')[0]} (Full Groom K{groomerRate}).</p>
+          )}
           {needsSedation && isVetGrooming && (
             <div className="flex items-center justify-between mb-1">
               <p className="text-sm text-ink-muted">Sedation fee</p>

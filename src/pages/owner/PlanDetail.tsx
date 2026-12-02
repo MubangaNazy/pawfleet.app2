@@ -87,7 +87,8 @@ export default function PlanDetail() {
           </p>
         ) : plan.bookPath && (
           <p className="text-xs text-ink-muted leading-relaxed">
-            Monthly plan checkout is coming in the next update. For now you can book single sessions with the same walkers and groomers.
+            Next you pick your dogs, days and time, then pay for the {plan.id === 'dog-care' && option === 1 ? 'trip' : 'month'} by mobile money.
+            {plan.id === 'walking' && <> Want a single walk instead? <button type="button" onClick={() => navigate('/owner/request')} className="font-bold text-primary">Book one walk</button>.</>}
           </p>
         )}
       </div>
@@ -98,7 +99,7 @@ export default function PlanDetail() {
           {plan.bookPath ? (
             <button onClick={() => navigate(plan.id === 'grooming'
               ? `/owner/grooming?package=full_groom&plan=${option === 0 ? 'monthly' : 'fortnightly'}`
-              : plan.bookPath!)}
+              : `${plan.bookPath!}?option=${option}`)}
               className="w-full py-4 rounded-2xl font-bold text-white text-sm shadow-xl"
               style={{ background: 'linear-gradient(135deg, #1B4332, #2B8A50)' }}>
               {plan.bookLabel} →

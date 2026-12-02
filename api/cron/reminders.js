@@ -278,15 +278,22 @@ export default async function handler(req, res) {
         for (const w of rows) {
           const m = String(w.notes || '').match(/PLAN:([a-z0-9-]+)\|VISIT:(\d+)\/(\d+)\|/i);
           if (!m || m[2] !== m[3]) continue;                          // only the plan's last visit
+          if (String(w.notes || '').includes('ONEOFF|')) continue;      // vacation care: nothing to renew
           if (w.scheduled_date < since || w.scheduled_date > new Date(now).toISOString()) continue;
           const planId = m[1];
           if (sentFor.has(planId)) continue;
           const later = rows.some(o => o.owner_id === w.owner_id && o.scheduled_date > w.scheduled_date && !String(o.notes || '').includes(`PLAN:${planId}|`));
           if (later) continue;                                         // already renewed
+          const n = String(w.notes || '');
+          const isCare = /^DOG CARE:/.test(n), isWalk = /^PICKUP:/.test(n);
           const kind = Number(m[3]) >= 2 ? 'fortnightly' : 'monthly';
-          await notify(w.owner_id, 'plan_renewal', '✂️ Time to renew your grooming plan',
-            "This month's grooming visits are done. Pick next month's dates and renew to keep your plan price.",
-            { planId, url: `/owner/grooming?package=full_groom&plan=${kind}` });
+          const what = isCare ? 'dog care' : isWalk ? 'dog walking' : 'grooming';
+          const url = isCare ? '/owner/plans/dog-care/checkout?option=0'
+            : isWalk ? `/owner/plans/walking/checkout?option=${Number(m[3]) >= 20 ? 1 : 0}`
+            : `/owner/grooming?package=full_groom&plan=${kind}`;
+          await notify(w.owner_id, 'plan_renewal', `${isCare ? '🏠' : isWalk ? '🦮' : '✂️'} Time to renew your ${what} plan`,
+            `This month's ${what} sessions are done. Pick next month's days and renew to keep your plan price.`,
+            { planId, url });
           summary.planRenewals++;
         }
       }

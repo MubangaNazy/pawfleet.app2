@@ -77,7 +77,7 @@ async function priceFor(kind, caller, refId, payload) {
     if (!(amount > 0)) return { error: 'This booking has no price to pay.' };
     return { amount, refId: walk.id, payload: {} };
   }
-  if (kind === 'groom_plan') {
+  if (kind === 'groom_plan' || kind === 'plan') {
     // A grooming plan: every visit was booked as its own walk row tagged PLAN:<id>|. Pay for all unpaid ones.
     if (!/^[a-z0-9-]{8,40}$/i.test(refId || '')) return { error: 'Missing plan.' };
     const rows = await adminJson(`/rest/v1/walks?owner_id=eq.${caller.id}&status=neq.cancelled&notes=like.*${encodeURIComponent(`PLAN:${refId}|`)}*&select=id,price,paid_at`);
@@ -129,7 +129,7 @@ async function applySuccess(intent, caller) {
     });
     return { subscriptionPaidUntil: until.toISOString() };
   }
-  if (intent.kind === 'groom_plan') {
+  if (intent.kind === 'groom_plan' || intent.kind === 'plan') {
     const ids = (intent.payload?.walkIds || []).map(String).filter(id => /^[0-9a-f-]{36}$/i.test(id));
     if (ids.length) {
       await adminFetch(`/rest/v1/walks?id=in.(${ids.join(',')})&owner_id=eq.${intent.user_id}`, {

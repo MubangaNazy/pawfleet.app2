@@ -150,6 +150,8 @@ See `docs/REALIGNMENT.md` for the diagnosis, system map and two-phone test.
 - A prepaid visit's end-of-walk payment record is created as `paid` (`endWalk`), so the owner isn't asked again.
 - Cron section 7: `plan_renewal` reminder after a plan's last visit (when nothing later is booked).
 - `20261202_walk_payments.sql` adds `walks.paid_at`, `payment_method`, `payment_reference`.
+- Dog Walking and Dog Care plans: `pages/owner/PlanCheckout.tsx` (`/owner/plans/:planId/checkout?option=`). Walking: 12 (3 chosen weekdays) or 20 (Mon-Fri) walks over 4 weeks, +50% per extra dog. Dog care recurring: 12 drop-ins (3 weekdays); vacation: dates x 1-3 visits a day (max 60, tagged `ONEOFF|`, no renewal), +25% per extra dog. Same PLAN tags; payment kind `plan` (alias of `groom_plan`). Care notes must not contain keys/door codes (shared in chat after acceptance).
+- Grooming price: a chosen groomer's `pricing.grooming` = their Full Groom price, other home packages scale from it; no groomer chosen = standard package prices.
 
 ## Pending / Known Issues
 - [ ] iOS: needs a Mac + an **active** Apple Developer account ($99/yr) before `npx cap add ios` + Xcode work can start

@@ -22,10 +22,11 @@ export default function ActiveWalkBanner() {
   const dog = walkDogNames(walk, data.dogs, 'your dog');
   const walker = data.users.find(u => u.id === walk.walkerId)?.name?.split(' ')[0] || 'Your walker';
   const groom = /Grooming|GROOM/.test(walk.notes ?? '');
+  const care = /^DOG CARE:/.test(walk.notes ?? '');
   const active = walk.status === 'active';
   const text = active
-    ? (groom ? `${walker} is with ${dog} now` : `${dog} ${dog.includes('&') ? 'have' : 'has'} been picked up · walk in progress`)
-    : `${walker} is on the way to pick up ${dog}`;
+    ? (groom || care ? `${walker} is with ${dog} now` : `${dog} ${dog.includes('&') ? 'have' : 'has'} been picked up · walk in progress`)
+    : care ? `${walker} is on the way to visit ${dog}` : `${walker} is on the way to pick up ${dog}`;
 
   return (
     <button type="button" onClick={() => navigate(`/owner/track/${walk.id}`)}

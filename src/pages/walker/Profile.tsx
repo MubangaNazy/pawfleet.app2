@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, Shield, ChevronRight, Settings, LogOut, Star, DollarSign, Activity, Camera, Upload, X, Check, Pencil, MapPin } from 'lucide-react';
+import VoiceChoiceRow from '../../components/account/VoiceChoiceRow';
 import { useApp } from '../../context/AppContext';
 import type { WalkerPricing } from '../../types';
 import DeleteAccountRow from '../../components/account/DeleteAccount';
@@ -387,6 +388,7 @@ export default function WalkerProfile() {
           ))}
         </div>
 
+        <VoiceChoiceRow />
         <ChangePasswordRow />
         <PrivacyTermsRow />
         <DeleteAccountRow />

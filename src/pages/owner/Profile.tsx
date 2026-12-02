@@ -1,6 +1,7 @@
 import { useRef, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CreditCard, Bell, Heart, Shield, ChevronRight, LogOut, Dog, Camera, Upload, X, Check, Pencil } from 'lucide-react';
+import VoiceChoiceRow from '../../components/account/VoiceChoiceRow';
 import { useApp } from '../../context/AppContext';
 import { isThisMonth } from 'date-fns';
 import DeleteAccountRow from '../../components/account/DeleteAccount';
@@ -356,6 +357,7 @@ export default function Profile() {
           );
         })()}
 
+        <VoiceChoiceRow />
         <ChangePasswordRow />
         <PrivacyTermsRow />
         <DeleteAccountRow />

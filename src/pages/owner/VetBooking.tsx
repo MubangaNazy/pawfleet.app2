@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Check, ChevronRight, ExternalLink, Loader2, MapPin, MessageCircle, Navigation, Phone, Pin as PinIcon, Search } from 'lucide-react';
+import { VET_SERVICES, vetPrice, hasOwnPrices } from '../../lib/vetServices';
 import { dogsTag } from '../../lib/multiDog';
 import { useApp } from '../../context/AppContext';
 import LiveRouteMap, { MapMarker } from '../../components/map/LiveRouteMap';
@@ -18,13 +19,7 @@ const VET_HERO_SLIDES = [
 ];
 
 /* ── Data ─────────────────────────────────────────────────── */
-const VET_SERVICES = [
-  { id: 'checkup',     label: 'General Checkup', icon: '🩺', price: 450, color: '#2B8A50', includes: ['Full physical exam', 'Vital signs check', 'Health report'] },
-  { id: 'vaccination', label: 'Vaccination',      icon: '💉', price: 650, color: '#0891B2', includes: ['Rabies', 'Parvovirus', 'Distemper', 'Bordetella'] },
-  { id: 'dental',      label: 'Dental Care',      icon: '🦷', price: 750, color: '#7C3AED', includes: ['Teeth cleaning', 'Oral exam', 'Professional scaling'] },
-  { id: 'deworming',   label: 'Deworming',        icon: '💊', price: 350, color: '#B45309', includes: ['Internal parasites', 'Prevention treatment', '3-month plan'] },
-  { id: 'emergency',   label: 'Emergency Visit',  icon: '🚨', price: 800, color: '#DC2626', includes: ['Urgent care', 'Injury treatment', 'Priority booking'] },
-];
+// Services and guide prices live in src/lib/vetServices.ts (shared with the vet's own price list).
 
 // Clinics we already know in Lusaka. Shown only when they are not already found by the live scan.
 const KNOWN_CLINICS = [
@@ -69,7 +64,8 @@ export default function VetBooking() {
   const petCount = Math.max(1, selectedPets.length);
   const togglePet = (id: string) => setSelectedPets(prev => prev.includes(id) ? prev.filter(x => x !== id) : prev.length >= 4 ? prev : [...prev, id]);
   const petNames = selectedPets.map(id => ownerPets.find(d => d.id === id)?.name).filter(Boolean).join(' & ');
-  const [serviceId,       setServiceId]      = useState('checkup');
+  // Several services in one visit (e.g. checkup + vaccination). Prices come from the chosen clinic.
+  const [serviceIds,      setServiceIds]     = useState<string[]>(['checkup']);
   const [selectedClinic,  setSelectedClinic] = useState('');
   const [clinicSearch,    setClinicSearch]   = useState('');
   const [radius,          setRadius]         = useState<number | 'all'>('all');
@@ -160,8 +156,16 @@ export default function VetBooking() {
   }, [clinics]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const chosen = clinics.find(c => c.id === selectedClinic) ?? null;
-  const service = VET_SERVICES.find(s => s.id === serviceId) ?? VET_SERVICES[0];
-  const total   = service.price * petCount + (isAggressive ? AGGRESSIVE_SURCHARGE : 0) + (needsTransport ? WALKER_FEE : 0);
+  const chosenVet = chosen?.vetUserId ? data.users.find(u => u.id === chosen.vetUserId) : undefined;
+  const clinicPrices = !!chosenVet && hasOwnPrices(chosenVet);
+  const priceOf = (svc: typeof VET_SERVICES[number]) => (chosenVet ? vetPrice(svc, chosenVet) : svc.guidePrice);
+  const chosenServices = VET_SERVICES.filter(s => serviceIds.includes(s.id));
+  const offeredServices = chosenServices.filter(s => priceOf(s) != null);
+  const notOffered = chosenServices.filter(s => priceOf(s) == null);
+  const servicesTotal = offeredServices.reduce((sum, s) => sum + (priceOf(s) ?? 0), 0);
+  const total   = servicesTotal * petCount + (isAggressive ? AGGRESSIVE_SURCHARGE : 0) + (needsTransport ? WALKER_FEE : 0);
+  const serviceLabel = offeredServices.map(s => s.label).join(' + ') || 'Vet visit';
+  const toggleService = (id: string) => setServiceIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   const within10 = clinics.filter(c => c.distKm != null && c.distKm <= 10).length;
 
   const markers: MapMarker[] = useMemo(() => {
@@ -183,11 +187,12 @@ export default function VetBooking() {
   };
 
   const handleBook = async () => {
-    if (!selectedPet || !bookingDate || !currentUser || !chosen) return;
+    if (!selectedPet || !bookingDate || !currentUser || !chosen || offeredServices.length === 0) return;
     setSubmitting(true);
     setBookingError('');
     const note = [
-      `VET BOOKING: ${service.label}`,
+      `VET BOOKING: ${serviceLabel}`,
+      offeredServices.length > 1 || clinicPrices ? `Services: ${offeredServices.map(s => `${s.label} K${priceOf(s)}`).join(', ')}` : null,
       chosen.vetUserId ? `VetId: ${chosen.vetUserId}` : null,
       selectedPets.length > 1 ? `Pets: ${petNames}` : null,
       selectedPets.length > 1 ? `${dogsTag(selectedPets)}` : null,
@@ -312,15 +317,21 @@ export default function VetBooking() {
 
         {/* ── Service selection ── */}
         <div>
-          <p className="text-xs font-bold text-ink-muted uppercase tracking-wider mb-3">Choose a Service</p>
+          <div className="flex items-baseline justify-between mb-3 gap-2">
+            <p className="text-xs font-bold text-ink-muted uppercase tracking-wider">Choose services</p>
+            <p className="text-[10px] text-ink-muted">{chosen ? (clinicPrices ? `${chosen.name}'s prices` : 'Guide prices') : 'Tap to add more · guide prices'}</p>
+          </div>
           <div className="space-y-2.5">
-            {VET_SERVICES.map(svc => (
-              <button key={svc.id} type="button" onClick={() => setServiceId(svc.id)}
-                className={`w-full flex items-center gap-4 px-4 py-3.5 rounded-2xl border-2 text-left transition-all ${
-                  serviceId === svc.id ? 'border-primary bg-primary/5 shadow-sm' : 'border-surface-border hover:bg-surface-hover'
+            {VET_SERVICES.map(svc => {
+              const on = serviceIds.includes(svc.id);
+              const price = priceOf(svc);
+              return (
+              <button key={svc.id} type="button" onClick={() => toggleService(svc.id)} aria-pressed={on} disabled={price == null && !on}
+                className={`w-full flex items-center gap-4 px-4 py-3.5 rounded-2xl border-2 text-left transition-all disabled:opacity-50 ${
+                  on ? 'border-primary bg-primary/5 shadow-sm' : 'border-surface-border hover:bg-surface-hover'
                 }`}>
                 <div className="w-11 h-11 rounded-2xl flex items-center justify-center text-2xl shrink-0"
-                  style={{ background: serviceId === svc.id ? `${svc.color}18` : '#F3F4F6' }}>
+                  style={{ background: on ? `${svc.color}18` : '#F3F4F6' }}>
                   {svc.icon}
                 </div>
                 <div className="flex-1 min-w-0">
@@ -332,11 +343,21 @@ export default function VetBooking() {
                   </div>
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="text-base font-extrabold" style={{ color: svc.color }}>K{svc.price}</p>
-                  {serviceId === svc.id && <Check className="w-4 h-4 text-primary mx-auto mt-1" />}
+                  {price == null
+                    ? <p className="text-[11px] font-bold text-ink-muted">Not offered here</p>
+                    : <p className="text-base font-extrabold" style={{ color: svc.color }}>K{price}</p>}
+                  <span className={`mt-1 ml-auto w-5 h-5 rounded-md border-2 flex items-center justify-center ${on ? 'bg-primary border-primary' : 'border-surface-border'}`}>
+                    {on && <Check className="w-3.5 h-3.5 text-white" />}
+                  </span>
                 </div>
               </button>
-            ))}
+              );
+            })}
+            {notOffered.length > 0 && (
+              <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                {chosen?.name} doesn't offer {notOffered.map(s => s.label).join(', ')}. It won't be booked or charged.
+              </p>
+            )}
           </div>
         </div>
 
@@ -533,10 +554,13 @@ export default function VetBooking() {
           <div className="p-5">
             <p className="text-white/80 text-xs font-bold uppercase tracking-wider mb-3">Price Summary</p>
             <div className="space-y-2">
-              <div className="flex justify-between text-sm">
-                <span className="text-white/80">{service.label}{petCount > 1 ? ` × ${petCount} pets` : ''}</span>
-                <span className="text-white font-semibold">K{service.price * petCount}</span>
-              </div>
+              {offeredServices.map(s => (
+                <div key={s.id} className="flex justify-between text-sm">
+                  <span className="text-white/80">{s.label}{petCount > 1 ? ` × ${petCount} pets` : ''}</span>
+                  <span className="text-white font-semibold">K{(priceOf(s) ?? 0) * petCount}</span>
+                </div>
+              ))}
+              {offeredServices.length === 0 && <p className="text-sm text-amber-200">Choose at least one service.</p>}
               {isAggressive && (
                 <div className="flex justify-between text-sm">
                   <span className="text-amber-200">Sedation surcharge</span>
@@ -567,7 +591,7 @@ export default function VetBooking() {
 
         {/* ── Book button ── */}
         <button type="button" onClick={handleBook}
-          disabled={!selectedPet || !bookingDate || !chosen || submitting || ownerPets.length === 0}
+          disabled={!selectedPet || !bookingDate || !chosen || submitting || ownerPets.length === 0 || offeredServices.length === 0}
           className="w-full py-4 rounded-2xl font-bold text-white text-base disabled:opacity-40 transition-all active:scale-95 flex items-center justify-center gap-3"
           style={{ background: 'linear-gradient(135deg,#0F766E,#0891B2)', boxShadow: '0 4px 20px rgba(8,145,178,0.35)' }}>
           {submitting

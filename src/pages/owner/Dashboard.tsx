@@ -8,6 +8,7 @@ import Onboarding from '../../components/ui/Onboarding';
 import { SkeletonOwnerDashboard } from '../../components/ui/Skeleton';
 import { useDirectInbox } from '../../lib/directMessages';
 import { PLANS } from '../../lib/plans';
+import { isWalker } from '../../lib/providers';
 
 // ── Scroll-reveal wrapper ────────────────────────────────────
 function Reveal({ children, delay = 0, className = '' }: { children: ReactNode; delay?: number; className?: string }) {
@@ -110,7 +111,17 @@ export default function OwnerDashboard() {
   const nearestDog    = nearestWalk ? data.dogs.find(d => d.id === nearestWalk.dogId) : null;
   const nearestWalker = nearestWalk ? data.users.find(u => u.id === nearestWalk.walkerId) : null;
 
-  const walkers = data.users.filter(u => u.role === 'walker').slice(0, 3);
+  // Top walkers: approved walkers only, ranked by completed walks (each completed walk adds 10 points to
+  // walker_stats). Walkers with no completed walk yet, unapproved or removed accounts never appear here.
+  const walkers = data.users
+    .filter(isWalker)
+    .map(u => {
+      const st = data.walkerStats.find(x => x.walkerId === u.id);
+      return { ...u, walksDone: Math.round((st?.points ?? 0) / 10), streak: st?.streak ?? 0 };
+    })
+    .filter(u => u.walksDone > 0)
+    .sort((a, b) => b.walksDone - a.walksDone || b.streak - a.streak)
+    .slice(0, 5);
   const myDogs  = data.dogs.filter(d => d.ownerId === currentUser?.id);
 
   const hour      = new Date().getHours();
@@ -498,17 +509,16 @@ export default function OwnerDashboard() {
           <Reveal delay={150}>
             <div>
               <div className="flex items-center justify-between mb-3">
-                <h2 className="text-base font-bold text-ink">Top walkers nearby</h2>
+                <h2 className="text-base font-bold text-ink">Top walkers</h2>
                 <button onClick={() => navigate('/owner/walker-map')} className="text-sm font-medium flex items-center gap-0.5 hover:underline" style={{ color: '#2B8A50' }}>
                   View map
                 </button>
               </div>
               <div className="flex gap-3 overflow-x-auto pb-1 -mx-4 px-4 scrollbar-none">
                 {walkers.map((walker, i) => {
-                  const ratings   = ['4.9', '5.0', '4.8'];
-                  const distances = ['0.4 km', '0.8 km', '1.2 km'];
                   return (
-                    <div key={walker.id} className="shrink-0 w-36 active:scale-95 transition-transform">
+                    <button type="button" key={walker.id} onClick={() => navigate(`/owner/request?walker=${walker.id}`)}
+                      className="shrink-0 w-36 text-left active:scale-95 transition-transform">
                       {/* Image card */}
                       <div className="relative w-36 h-32 rounded-2xl overflow-hidden mb-2.5"
                         style={{ boxShadow: '0 4px 14px rgba(0,0,0,0.1)' }}>
@@ -520,21 +530,25 @@ export default function OwnerDashboard() {
                               <span className="text-3xl font-bold text-white">{walker.name?.[0] ?? '?'}</span>
                             </div>
                           )}
-                        {/* Distance pill — top right corner */}
-                        <div className="absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-bold text-white"
-                          style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
-                          {distances[i]}
+                        {/* Rank — top left */}
+                        {i === 0 && (
+                          <div className="absolute top-2 left-2 flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold text-white"
+                            style={{ background: 'rgba(217,119,6,0.92)' }}>
+                            <Star className="w-2.5 h-2.5 fill-white text-white" /> Top walker
+                          </div>
+                        )}
+                        {/* Completed walks — bottom left (real count) */}
+                        <div className="absolute bottom-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold text-white"
+                          style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(4px)' }}>
+                          {walker.walksDone} walk{walker.walksDone === 1 ? '' : 's'}
                         </div>
-                        {/* Rating pill — bottom left */}
-                        <div className="absolute bottom-2 left-2 flex items-center gap-0.5 px-1.5 py-0.5 rounded-full"
-                          style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
-                          <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
-                          <span className="text-[10px] font-bold text-white">{ratings[i]}</span>
-                        </div>
+                        {walker.isOnline && (
+                          <span className="absolute top-2 right-2 w-3 h-3 rounded-full bg-green-400 border-2 border-white" aria-label="Online" />
+                        )}
                       </div>
                       <p className="text-sm font-bold text-ink truncate px-0.5">{walker.name}</p>
-                      <p className="text-xs text-ink-muted px-0.5 mt-0.5">Professional walker</p>
-                    </div>
+                      <p className="text-xs text-ink-muted px-0.5 mt-0.5">{walker.streak > 1 ? `${walker.streak}-day streak` : 'Approved walker'}</p>
+                    </button>
                   );
                 })}
               </div>

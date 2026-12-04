@@ -191,10 +191,12 @@ export default function DirectMessage() {
       }
       return;
     }
-    // Let the other person know once per conversation visit so they do not have to be looking at this screen.
-    if (otherUserId && !notifiedRef.current) {
-      notifiedRef.current = true;
-      sendNotification(otherUserId, 'chat_message', `New message from ${currentUser.name}`, msg.slice(0, 80), { fromUserId: currentUser.id });
+    // Tell the other person about every message (in-app + phone push); tapping it opens this conversation.
+    if (otherUserId) {
+      const other = data.users.find(u => u.id === otherUserId);
+      const base = other?.role === 'shopowner' ? 'shopowner' : other?.role ?? 'owner';
+      sendNotification(otherUserId, 'chat_message', `💬 ${currentUser.name}`, msg.length > 120 ? `${msg.slice(0, 117)}…` : msg,
+        { fromUserId: currentUser.id, url: `/${base}/dm/${currentUser.id}` });
     }
   };
 

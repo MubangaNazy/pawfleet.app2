@@ -35,3 +35,24 @@ export function vetPrice(service: VetService, vet?: Pick<User, 'pricing'> | null
 }
 
 export const hasOwnPrices = (vet?: Pick<User, 'pricing'> | null) => Object.keys(vetPriceList(vet)).length > 0;
+
+// ── Sedation (aggressive animal) ────────────────────────────────────────────
+export const GUIDE_SEDATION_FEE = 600;
+/** The clinic's own sedation fee (set in My Services), else the guide fee. */
+export const vetSedationFee = (vet?: Pick<User, 'pricing'> | null): number => {
+  const v = (vet?.pricing as { sedationFee?: number } | undefined)?.sedationFee;
+  return typeof v === 'number' && v > 0 ? v : GUIDE_SEDATION_FEE;
+};
+
+// ── Walker transport to the clinic ──────────────────────────────────────────
+// Priced like Lusaka ride-hailing (Yango city trips run about K25-45): a pickup fee plus a rate per km of
+// road, for the trip there and back. Road distance is estimated from the straight line (roads in Lusaka
+// run ~30% longer than the crow flies). Owner's decision 2026-12-06: K20 + K6/km, return trip, minimum K60.
+export const TRANSPORT = { base: 20, perKm: 6, roadFactor: 1.3, returnTrip: true, minimum: 60 };
+
+export function transportQuote(straightKm: number): { roadKm: number; fee: number } {
+  const roadKm = Math.round(straightKm * TRANSPORT.roadFactor * 10) / 10;
+  const oneWay = TRANSPORT.base + TRANSPORT.perKm * roadKm;
+  const raw = TRANSPORT.returnTrip ? oneWay * 2 : oneWay;
+  return { roadKm, fee: Math.max(TRANSPORT.minimum, Math.ceil(raw / 5) * 5) };
+}

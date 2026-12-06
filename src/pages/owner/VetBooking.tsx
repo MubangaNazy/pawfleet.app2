@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Check, ChevronRight, ExternalLink, Loader2, MapPin, MessageCircle, Navigation, Phone, Pin as PinIcon, Search } from 'lucide-react';
-import { VET_SERVICES, vetPrice, hasOwnPrices } from '../../lib/vetServices';
+import VetSlotPicker from '../../components/vet/VetSlotPicker';
+import { VET_SERVICES, vetPrice, hasOwnPrices, vetSedationFee, transportQuote } from '../../lib/vetServices';
 import { dogsTag } from '../../lib/multiDog';
 import { useApp } from '../../context/AppContext';
 import LiveRouteMap, { MapMarker } from '../../components/map/LiveRouteMap';
@@ -102,10 +103,18 @@ export default function VetBooking() {
   useEffect(() => {
     if (!loc.pos) return;
     let cancelled = false;
+    const cacheKey = `pf_vet_scan:${loc.pos[0].toFixed(2)},${loc.pos[1].toFixed(2)}`;
+    try {
+      const hit = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+      if (hit && Date.now() - hit.at < 24 * 3600 * 1000) { setOsm(hit.places); setScanned(true); return; }
+    } catch { /* no cache */ }
     setScanning(true);
     setScanned(false);
-    scanVetClinics(loc.pos, 20).then(places => { if (!cancelled) { setOsm(places); setScanned(true); } })
-      .finally(() => { if (!cancelled) setScanning(false); });
+    scanVetClinics(loc.pos, 20).then(places => {
+      if (cancelled) return;
+      setOsm(places); setScanned(true);
+      try { localStorage.setItem(cacheKey, JSON.stringify({ at: Date.now(), places })); } catch { /* storage full */ }
+    }).finally(() => { if (!cancelled) setScanning(false); });
     return () => { cancelled = true; };
   }, [posKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -163,7 +172,12 @@ export default function VetBooking() {
   const offeredServices = chosenServices.filter(s => priceOf(s) != null);
   const notOffered = chosenServices.filter(s => priceOf(s) == null);
   const servicesTotal = offeredServices.reduce((sum, s) => sum + (priceOf(s) ?? 0), 0);
-  const total   = servicesTotal * petCount + (isAggressive ? AGGRESSIVE_SURCHARGE : 0) + (needsTransport ? WALKER_FEE : 0);
+  const sedationFee = chosenVet ? vetSedationFee(chosenVet) : AGGRESSIVE_SURCHARGE;
+  // Walker transport: priced by the road distance from the pickup point to the chosen clinic, there and back.
+  const trip = needsTransport && loc.pos && chosen?.lat != null && chosen?.lng != null
+    ? transportQuote(haversineKm(loc.pos, [chosen.lat, chosen.lng])) : null;
+  const transportFee = needsTransport ? (trip?.fee ?? WALKER_FEE) : 0;
+  const total   = servicesTotal * petCount + (isAggressive ? sedationFee : 0) + transportFee;
   const serviceLabel = offeredServices.map(s => s.label).join(' + ') || 'Vet visit';
   const toggleService = (id: string) => setServiceIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   const within10 = clinics.filter(c => c.distKm != null && c.distKm <= 10).length;
@@ -187,7 +201,7 @@ export default function VetBooking() {
   };
 
   const handleBook = async () => {
-    if (!selectedPet || !bookingDate || !currentUser || !chosen || offeredServices.length === 0) return;
+    if (!selectedPet || !bookingDate || !bookingTime || !currentUser || !chosen || offeredServices.length === 0) return;
     setSubmitting(true);
     setBookingError('');
     const note = [
@@ -201,8 +215,8 @@ export default function VetBooking() {
       chosen.phone ? `Clinic phone: ${chosen.phone}` : null,
       chosen.lat != null && chosen.lng != null ? `ClinicGeo: ${chosen.lat.toFixed(5)},${chosen.lng.toFixed(5)}` : null,
       chosen.source !== 'pawfleet' ? 'Clinic is not on PawFleet: confirm the slot with them by phone' : null,
-      isAggressive   ? '⚠️ Aggressive animal — sedation required' : null,
-      needsTransport ? '🚗 Walker transport requested'             : null,
+      isAggressive   ? `⚠️ Aggressive animal — sedation required (K${sedationFee})` : null,
+      needsTransport ? `🚗 Walker transport requested${trip ? ` (about ${trip.roadKm} km each way, K${transportFee} return)` : ''}` : null,
       `Total: K${total}`,
     ].filter(Boolean).join('\n');
 
@@ -214,7 +228,7 @@ export default function VetBooking() {
       scheduledDate: new Date(`${bookingDate}T${bookingTime}:00`).toISOString(),
       duration: 60,
       price: total,
-      walkerEarning: needsTransport ? WALKER_FEE : 0,
+      walkerEarning: transportFee,
       notes: note,
       startLocation: needsTransport && loc.pos ? { lat: loc.pos[0], lng: loc.pos[1], address: 'Owner location (pickup for vet transport)' } : undefined,
     });
@@ -233,7 +247,7 @@ export default function VetBooking() {
           <h2 className="text-2xl font-extrabold text-ink mb-2">Request sent!</h2>
           <p className="text-sm text-ink-muted">
             {chosen.source === 'pawfleet'
-              ? 'The clinic has been notified and will confirm your slot.'
+              ? 'Your request was sent. The clinic will accept it or suggest another time, and you will get a notification.'
               : 'Please call the clinic to confirm your slot. We have saved your request.'}
           </p>
         </div>
@@ -319,7 +333,7 @@ export default function VetBooking() {
         <div>
           <div className="flex items-baseline justify-between mb-3 gap-2">
             <p className="text-xs font-bold text-ink-muted uppercase tracking-wider">Choose services</p>
-            <p className="text-[10px] text-ink-muted">{chosen ? (clinicPrices ? `${chosen.name}'s prices` : 'Guide prices') : 'Tap to add more · guide prices'}</p>
+            <p className="text-[10px] text-ink-muted">Tap to add more · prices come from the clinic you choose</p>
           </div>
           <div className="space-y-2.5">
             {VET_SERVICES.map(svc => {
@@ -343,9 +357,7 @@ export default function VetBooking() {
                   </div>
                 </div>
                 <div className="shrink-0 text-right">
-                  {price == null
-                    ? <p className="text-[11px] font-bold text-ink-muted">Not offered here</p>
-                    : <p className="text-base font-extrabold" style={{ color: svc.color }}>K{price}</p>}
+                  {price == null && <p className="text-[11px] font-bold text-ink-muted">Not offered here</p>}
                   <span className={`mt-1 ml-auto w-5 h-5 rounded-md border-2 flex items-center justify-center ${on ? 'bg-primary border-primary' : 'border-surface-border'}`}>
                     {on && <Check className="w-3.5 h-3.5 text-white" />}
                   </span>
@@ -398,9 +410,9 @@ export default function VetBooking() {
             onClick={() => setIsAggressive(v => !v)}>
             <div className={`w-10 h-10 rounded-2xl flex items-center justify-center text-xl shrink-0 ${isAggressive ? 'bg-amber-100' : 'bg-surface-secondary'}`}>⚠️</div>
             <div className="flex-1">
-              <p className="text-sm font-bold text-ink">Aggressive Animal</p>
-              <p className="text-xs text-ink-muted">Requires sedation for safe handling</p>
-              {isAggressive && <p className="text-xs font-bold text-amber-600 mt-0.5">+K{AGGRESSIVE_SURCHARGE} sedation fee</p>}
+              <p className="text-sm font-bold text-ink">Aggressive animal</p>
+              <p className="text-xs text-ink-muted">Needs sedation for safe handling</p>
+              {isAggressive && <p className="text-xs font-bold text-amber-600 mt-0.5">The clinic's sedation fee is added to your total</p>}
             </div>
             <div className={`w-12 h-6 rounded-full transition-colors relative shrink-0 ${isAggressive ? 'bg-amber-400' : 'bg-surface-border'}`}>
               <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${isAggressive ? 'left-6' : 'left-0.5'}`} />
@@ -411,30 +423,14 @@ export default function VetBooking() {
             onClick={() => setNeedsTransport(v => !v)}>
             <div className={`w-10 h-10 rounded-2xl flex items-center justify-center text-xl shrink-0 ${needsTransport ? 'bg-primary/10' : 'bg-surface-secondary'}`}>🚗</div>
             <div className="flex-1">
-              <p className="text-sm font-bold text-ink">Walker Transport</p>
-              <p className="text-xs text-ink-muted">Walker picks up your pet and takes them to the clinic</p>
-              {needsTransport && <p className="text-xs font-bold text-primary mt-0.5">+K{WALKER_FEE} transport fee</p>}
-              {needsTransport && !loc.pos && <p className="text-[11px] text-amber-600 mt-0.5">Share your location below so the walker can find you.</p>}
+              <p className="text-sm font-bold text-ink">Use a walker</p>
+              <p className="text-xs text-ink-muted">{needsTransport ? 'A walker collects your pet, takes them to the clinic and brings them home' : 'Off: you take your pet to the clinic yourself'}</p>
+              {needsTransport && trip && <p className="text-xs font-bold text-primary mt-0.5">About {trip.roadKm} km each way. The trip fee is added to your total.</p>}
+              {needsTransport && !loc.pos && <p className="text-[11px] text-amber-600 mt-0.5">Share your location below so we can work out the trip and the walker can find you.</p>}
             </div>
             <div className={`w-12 h-6 rounded-full transition-colors relative shrink-0 ${needsTransport ? 'bg-primary' : 'bg-surface-border'}`}>
               <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${needsTransport ? 'left-6' : 'left-0.5'}`} />
             </div>
-          </div>
-        </div>
-
-        {/* ── Date & Time ── */}
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <p className="text-xs font-bold text-ink-muted uppercase tracking-wider mb-2">Date</p>
-            <input type="date" min={today} value={bookingDate} onChange={e => setBookingDate(e.target.value)}
-              className="w-full border border-surface-border rounded-2xl px-3 py-3 text-sm text-ink focus:outline-none focus:border-primary bg-white" />
-          </div>
-          <div>
-            <p className="text-xs font-bold text-ink-muted uppercase tracking-wider mb-2">Time</p>
-            <select value={bookingTime} onChange={e => setBookingTime(e.target.value)}
-              className="w-full border border-surface-border rounded-2xl px-3 py-3 text-sm text-ink focus:outline-none focus:border-primary bg-white">
-              {['08:00','09:00','10:00','11:00','14:00','15:00','16:00'].map(t => <option key={t} value={t}>{t}</option>)}
-            </select>
           </div>
         </div>
 
@@ -549,10 +545,14 @@ export default function VetBooking() {
           </div>
         </div>
 
+        {/* ── Day & time: the chosen clinic's free times ── */}
+        <VetSlotPicker vet={chosenVet} clinicName={chosen?.name} date={bookingDate} time={bookingTime} minDate={today}
+          onDate={setBookingDate} onTime={setBookingTime} />
+
         {/* ── Price breakdown ── */}
         <div className="rounded-3xl overflow-hidden" style={{ background: 'linear-gradient(135deg, #0F766E, #0891B2)' }}>
           <div className="p-5">
-            <p className="text-white/80 text-xs font-bold uppercase tracking-wider mb-3">Price Summary</p>
+            <p className="text-white/80 text-xs font-bold uppercase tracking-wider mb-3">{chosen ? `Your total at ${chosen.name}` : 'Price summary'}</p>
             <div className="space-y-2">
               {offeredServices.map(s => (
                 <div key={s.id} className="flex justify-between text-sm">
@@ -563,14 +563,14 @@ export default function VetBooking() {
               {offeredServices.length === 0 && <p className="text-sm text-amber-200">Choose at least one service.</p>}
               {isAggressive && (
                 <div className="flex justify-between text-sm">
-                  <span className="text-amber-200">Sedation surcharge</span>
-                  <span className="text-amber-200 font-semibold">+K{AGGRESSIVE_SURCHARGE}</span>
+                  <span className="text-amber-200">Sedation{chosenVet ? ` (${chosen?.name})` : ''}</span>
+                  <span className="text-amber-200 font-semibold">+K{sedationFee}</span>
                 </div>
               )}
               {needsTransport && (
                 <div className="flex justify-between text-sm">
-                  <span className="text-white/80">Walker transport</span>
-                  <span className="text-white font-semibold">+K{WALKER_FEE}</span>
+                  <span className="text-white/80">Walker transport{trip ? ` · ${trip.roadKm} km each way` : ''}</span>
+                  <span className="text-white font-semibold">+K{transportFee}</span>
                 </div>
               )}
               <div className="border-t border-white/20 pt-2.5 flex justify-between items-baseline">
@@ -591,7 +591,7 @@ export default function VetBooking() {
 
         {/* ── Book button ── */}
         <button type="button" onClick={handleBook}
-          disabled={!selectedPet || !bookingDate || !chosen || submitting || ownerPets.length === 0 || offeredServices.length === 0}
+          disabled={!selectedPet || !bookingDate || !bookingTime || !chosen || submitting || ownerPets.length === 0 || offeredServices.length === 0}
           className="w-full py-4 rounded-2xl font-bold text-white text-base disabled:opacity-40 transition-all active:scale-95 flex items-center justify-center gap-3"
           style={{ background: 'linear-gradient(135deg,#0F766E,#0891B2)', boxShadow: '0 4px 20px rgba(8,145,178,0.35)' }}>
           {submitting

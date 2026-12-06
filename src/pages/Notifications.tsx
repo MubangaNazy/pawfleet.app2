@@ -145,6 +145,7 @@ export default function NotificationsPage() {
     const walkId = notif.data?.walkId;
     const role = currentUser?.role;
     if (notif.type === 'plan_renewal' && notif.data?.url && role === 'owner') { navigate(notif.data.url); return; }
+    if (notif.type === 'vet_update' && role) { navigate(role === 'vet' ? '/vet/schedule' : '/owner/schedule'); return; }
     if (notif.type === 'chat_message' && notif.data?.fromUserId && role) { navigate(`/${role}/dm/${notif.data.fromUserId}`); return; }
     if ((notif.type === 'cycle_reminder' || notif.type === 'pet_care_reminder') && notif.data?.dogId && role === 'owner') {
       navigate(`/owner/dogs/${notif.data.dogId}`);
@@ -174,6 +175,7 @@ export default function NotificationsPage() {
     const walkId = notif.data?.walkId;
     const role = currentUser?.role;
     if (notif.type === 'plan_renewal' && notif.data?.url && role === 'owner') return true;
+    if (notif.type === 'vet_update') return true;
     if (notif.type === 'chat_message' && notif.data?.fromUserId) return true;
     if ((notif.type === 'cycle_reminder' || notif.type === 'pet_care_reminder') && notif.data?.dogId && role === 'owner') return true;
     if (walkId && (notif.type === 'chat_message' || notif.type === 'walk_photo' || notif.type === 'walk_pickup') && (role === 'owner' || role === 'walker')) return true;

@@ -15,6 +15,7 @@ import {
   Calendar, CheckCircle, Star,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import VetProposals from '../../components/vet/VetProposals';
 import type { Walk } from '../../types';
 
 /* ─── Clinic data (with coords for map) ────────────────── */
@@ -560,6 +561,8 @@ export default function OwnerSchedule() {
           </h1>
           <p className="text-sm font-medium mt-1" style={{ color: '#5A8A70' }}>Pick a date to book a service</p>
         </div>
+
+        <VetProposals />
 
         {/* Pet filter */}
         {myDogs.length > 1 && (

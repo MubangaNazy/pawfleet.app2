@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Send, Phone, Mic, MicOff, Trash2, Camera, Loader2 } from 'lucide-react';
+import { useChatBackground } from '../components/chat/ChatBackground';
 import { sendWalkPhoto } from '../lib/walkPhotos';
 import { supabase } from '../lib/supabase';
 import { useApp } from '../context/AppContext';
@@ -59,6 +60,7 @@ export default function Chat() {
   const isOwner = currentUser?.role === 'owner';
   const otherPerson = isOwner ? walker : owner;
   const otherName = otherPerson?.name || (isOwner ? 'Walker' : 'Owner');
+  const chatBg = useChatBackground(`walk:${walkId ?? ''}`);
 
   const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
   const speechSupported = !!SpeechRecognitionAPI;
@@ -215,9 +217,10 @@ export default function Chat() {
   };
 
   return (
-    <div className="flex flex-col h-screen bg-white">
+    <div className="flex flex-col bg-white overflow-hidden" style={{ height: '100dvh' }}>
+      {chatBg.sheet}
       {/* Header */}
-      <div className="flex items-center gap-3 px-4 py-3 bg-white border-b border-surface-border shrink-0">
+      <div className="flex items-center gap-2.5 px-3 pb-2.5 bg-white border-b border-surface-border shrink-0" style={{ paddingTop: 'max(0.6rem, env(safe-area-inset-top))' }}>
         <button
           onClick={() => navigate(-1)}
           className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-surface-hover text-ink-secondary"
@@ -233,13 +236,14 @@ export default function Chat() {
         </div>
 
         <div className="flex-1 min-w-0">
-          <p className="font-bold text-ink text-sm">{otherName}</p>
+          <p className="font-bold text-ink text-sm truncate">{otherName}</p>
           <div className="flex items-center gap-1 text-xs text-ink-secondary">
             <span className="w-1.5 h-1.5 rounded-full bg-success" />
             <span>Online</span>
           </div>
         </div>
 
+        {chatBg.button}
         {otherPerson?.phone && (
           <a
             href={`tel:${otherPerson.phone}`}
@@ -252,7 +256,7 @@ export default function Chat() {
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-4 py-5 space-y-4" style={{ background: '#F9FAFB' }}
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-5 space-y-4" style={chatBg.style}
         onClick={() => { if (selectedMsgId) setSelectedMsgId(null); }}>
         {loading ? (
           <div className="flex justify-center py-10">
@@ -342,7 +346,7 @@ export default function Chat() {
       </div>
 
       {/* Input bar */}
-      <div className="bg-white border-t border-surface-border px-4 py-3 shrink-0">
+      <div className="bg-white border-t border-surface-border px-3 pt-2.5 shrink-0" style={{ paddingBottom: 'max(0.6rem, env(safe-area-inset-bottom))' }}>
         {listening && (
           <div className="flex items-center gap-2 mb-2 px-4 py-2 bg-danger/5 border border-danger/20 rounded-2xl">
             <span className="w-2 h-2 bg-danger rounded-full animate-pulse" />

@@ -166,8 +166,10 @@ export default function Shop() {
   const [shopFilter, setShopFilter] = useState<string>('');
   const { addItem, count: cartTotal } = useCart();
   const { products } = useShop();
-  const { data } = useApp();
+  const { data, currentUser } = useApp();
   const navigate = useNavigate();
+  // Owners, walkers and vets all shop; keep cart links inside their own section of the app.
+  const shopBase = `/${['walker', 'vet'].includes(currentUser?.role ?? '') ? currentUser!.role : 'owner'}`;
   const loc = useMyLocation(true);
 
   // Every registered shop, so each product can say who sells and delivers it.
@@ -226,7 +228,7 @@ export default function Shop() {
       {/* Header */}
       <PageTitle title="Shop" subtitle="Food, treats and gear from local pet shops"
         right={
-          <button type="button" onClick={() => navigate('/owner/cart')} aria-label="Cart"
+          <button type="button" onClick={() => navigate(`${shopBase}/cart`)} aria-label="Cart"
             className="relative w-11 h-11 flex items-center justify-center rounded-full bg-white shadow-sm border border-black/[0.04]">
             <ShoppingCart className="w-5 h-5 text-ink" />
             {cartTotal > 0 && (
@@ -330,7 +332,7 @@ export default function Shop() {
       {/* Sticky cart bar */}
       {cartTotal > 0 && (
         <div className="fixed above-nav left-0 right-0 px-4 z-20">
-          <button type="button" onClick={() => navigate('/owner/cart')}
+          <button type="button" onClick={() => navigate(`${shopBase}/cart`)}
             className="w-full max-w-2xl mx-auto flex items-center justify-between text-white rounded-2xl px-5 py-4 shadow-xl"
             style={{ background: 'linear-gradient(135deg, #1B4332, #2B8A50)' }}>
             <div className="flex items-center gap-2">

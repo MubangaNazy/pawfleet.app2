@@ -39,7 +39,8 @@ export default function AdoptPet() {
   const { currentUser, data, sendNotification } = useApp();
   const me = data.users.find(u => u.id === currentUser?.id) ?? currentUser;
   const breederStatus = me?.approvals?.breeder;
-  const canList = isBreeder(me) || me?.role === 'admin';
+  // Approved breeders/shelters and vet clinics can list; every listing is still reviewed by an admin.
+  const canList = isBreeder(me) || me?.role === 'admin' || me?.role === 'vet';
   const [showApply, setShowApply] = useState(false);
   const [listings, setListings] = useState<AdoptionListing[]>([]);
   const [loading, setLoading] = useState(true);

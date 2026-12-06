@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Loader2, Check } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { VET_SERVICES, vetPriceList, type VetPriceList } from '../../lib/vetServices';
+import { VET_SERVICES, vetPriceList, vetSedationFee, type VetPriceList } from '../../lib/vetServices';
 
 /** Clinic Profile: which services this clinic offers and at what price. Owners see these when booking. */
 export default function VetPricesCard() {
@@ -12,6 +12,7 @@ export default function VetPricesCard() {
     const v = saved[s.id];
     return { id: s.id, offered: !has || v != null, price: String(has && v != null ? v : s.guidePrice) };
   }));
+  const [sedation, setSedation] = useState(() => String(vetSedationFee(currentUser)));
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
 
@@ -19,9 +20,10 @@ export default function VetPricesCard() {
     if (!currentUser || saving) return;
     const bad = rows.find(r => r.offered && !(Number(r.price) > 0));
     if (bad) { setMsg(`Enter a price for ${VET_SERVICES.find(s => s.id === bad.id)?.label}.`); return; }
+    if (!(Number(sedation) > 0)) { setMsg('Enter your sedation fee.'); return; }
     const list: VetPriceList = Object.fromEntries(rows.map(r => [r.id, r.offered ? Math.round(Number(r.price)) : null]));
     setSaving(true); setMsg('');
-    await updateUser(currentUser.id, { pricing: { ...((currentUser.pricing as object) ?? {}), vetServices: list } as any });
+    await updateUser(currentUser.id, { pricing: { ...((currentUser.pricing as object) ?? {}), vetServices: list, sedationFee: Math.round(Number(sedation)) } as any });
     setSaving(false);
     setMsg('Saved. Owners now see these prices when they book you.');
     window.setTimeout(() => setMsg(''), 4000);
@@ -59,6 +61,18 @@ export default function VetPricesCard() {
             </div>
           );
         })}
+      </div>
+      <div className="flex items-center gap-3 pt-2 border-t border-surface-border">
+        <span className="text-xl w-8 text-center">⚠️</span>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-ink">Sedation (aggressive animal)</p>
+          <p className="text-[10px] text-ink-muted">Added to an owner's total when they say their pet is aggressive</p>
+        </div>
+        <label className="flex items-center gap-1 h-10 px-2.5 rounded-xl border border-surface-border focus-within:border-primary">
+          <span className="text-xs font-bold text-ink-muted">K</span>
+          <input type="number" inputMode="numeric" min={1} value={sedation} aria-label="Sedation fee"
+            onChange={e => setSedation(e.target.value)} className="w-16 text-sm font-bold text-ink bg-transparent focus:outline-none" />
+        </label>
       </div>
       {msg && <p className={`text-xs font-semibold ${msg.startsWith('Saved') ? 'text-teal-700' : 'text-red-600'}`}>{msg}</p>}
       <button type="button" onClick={save} disabled={saving}

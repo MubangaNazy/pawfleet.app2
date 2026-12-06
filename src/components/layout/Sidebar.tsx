@@ -67,6 +67,10 @@ const vetNav = [
   { to: '/vet/schedule',     icon: Calendar,        label: 'Schedule' },
   { to: '/vet/analytics',    icon: TrendingUp,      label: 'Analytics' },
   { to: '/vet/map',          icon: Map,             label: 'Live Map' },
+  { to: '/vet/services',     icon: Stethoscope,     label: 'My Services' },
+  { to: '/vet/adopt',        icon: Store,           label: 'Adopt a Pet' },
+  { to: '/vet/shop',         icon: ShoppingBag,     label: 'Shop' },
+  { to: '/vet/community',    icon: Trophy,          label: 'Community' },
   { to: '/vet/profile',      icon: User,            label: 'Clinic Profile' },
 ];
 

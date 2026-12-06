@@ -1,7 +1,6 @@
 import { useState, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { LogOut, Stethoscope, Camera, Upload, Check, X, Pencil, MapPin, Clock } from 'lucide-react';
-import VetPricesCard from '../../components/vet/VetPricesCard';
 import { useApp } from '../../context/AppContext';
 import { isVetBookingFor } from '../../lib/vet';
 import DeleteAccountRow from '../../components/account/DeleteAccount';
@@ -197,7 +196,11 @@ export default function VetProfile() {
         </div>
 
         {/* Services and this clinic's own prices */}
-        <VetPricesCard />
+        <Link to="/vet/services" className="flex items-center gap-3 px-4 py-4 bg-white border border-surface-border rounded-2xl">
+          <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-lg" style={{ background: '#F0FDFA' }}>🩺</span>
+          <span className="flex-1"><span className="block text-sm font-medium text-ink">My Services &amp; prices</span><span className="block text-xs text-ink-muted">What you offer, your prices and sedation fee</span></span>
+          <span className="text-ink-muted">›</span>
+        </Link>
 
         {/* Put the clinic on the map */}
         <button type="button" onClick={saveClinicLocation} disabled={locSaving}

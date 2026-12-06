@@ -31,6 +31,8 @@ export default function Cart() {
     return shop ? (shop.businessName || shop.name) : '';
   };
   const navigate = useNavigate();
+  // Owners, walkers and vets all shop; keep cart links inside their own section of the app.
+  const shopBase = `/${['walker', 'vet'].includes(currentUser?.role ?? '') ? currentUser!.role : 'owner'}`;
 
   const [ordered, setOrdered] = useState(false);
   const [address, setAddress] = useState('');
@@ -168,7 +170,7 @@ export default function Cart() {
           ))}
         </div>
         <button
-          onClick={() => navigate('/owner/shop')}
+          onClick={() => navigate(`${shopBase}/shop`)}
           className="w-full py-4 bg-primary text-white rounded-2xl font-semibold hover:bg-primary/90 transition-colors"
         >
           Continue Shopping
@@ -188,7 +190,7 @@ export default function Cart() {
           <p className="text-ink-secondary text-sm">Browse our fresh dog food and accessories</p>
         </div>
         <button
-          onClick={() => navigate('/owner/shop')}
+          onClick={() => navigate(`${shopBase}/shop`)}
           className="px-6 py-3 bg-primary text-white rounded-2xl font-semibold hover:bg-primary/90 transition-colors"
         >
           Browse Shop

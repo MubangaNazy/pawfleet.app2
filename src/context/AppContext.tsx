@@ -1093,6 +1093,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (updates.endTime !== undefined)   db.end_time = updates.endTime;
     if (updates.duration !== undefined)  db.duration = updates.duration;
     if (updates.notes !== undefined)     db.notes = updates.notes;
+    if (updates.scheduledDate !== undefined) db.scheduled_date = updates.scheduledDate;
     if (updates.startLocation) {
       db.start_lat = updates.startLocation.lat ?? null;
       db.start_lng = updates.startLocation.lng ?? null;

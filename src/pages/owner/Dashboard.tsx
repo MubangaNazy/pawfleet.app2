@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { format } from 'date-fns';
 import { Navigation, MessageCircle, ChevronRight, Star, Users, Dog, Stethoscope, Scissors, ArrowRight } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import VetProposals from '../../components/vet/VetProposals';
 import Onboarding from '../../components/ui/Onboarding';
 import { SkeletonOwnerDashboard } from '../../components/ui/Skeleton';
 import { useDirectInbox } from '../../lib/directMessages';
@@ -361,6 +362,8 @@ export default function OwnerDashboard() {
 
           </div>
         </Reveal>
+
+        <VetProposals />
 
         {/* ── Upcoming Walk Card ── */}
         {nearestWalk && nearestWalker && (

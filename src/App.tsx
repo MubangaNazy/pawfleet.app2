@@ -27,6 +27,7 @@ const AdminAdoptions   = lazy(() => import('./pages/admin/Adoptions'));
 const AdminApplications = lazy(() => import('./pages/admin/Applications'));
 const AdminTrails       = lazy(() => import('./pages/admin/Trails'));
 const PlanCheckout      = lazy(() => import('./pages/owner/PlanCheckout'));
+const VetServices       = lazy(() => import('./pages/vet/Services'));
 const AdminHistory     = lazy(() => import('./pages/admin/History'));
 const AdminAnalytics   = lazy(() => import('./pages/admin/Analytics'));
 const AdminProfitMgmt  = lazy(() => import('./pages/admin/ProfitManagement'));
@@ -300,6 +301,7 @@ function AppRoutes() {
         <Route path="chats"       element={<ChatInbox />} />
         <Route path="community"   element={<Community />} />
         <Route path="shop"        element={<OwnerShop />} />
+        <Route path="cart"        element={<OwnerCart />} />
         <Route path="settings"    element={<WalkerSettings />} />
         <Route path="privacy"     element={<WalkerPrivacy />} />
         <Route path="dashboard"   element={<Navigate to="/walker" replace />} />
@@ -377,6 +379,10 @@ function AppRoutes() {
         <Route path="notifications"           element={<NotificationsPage />} />
         <Route path="chats"                   element={<ChatInbox />} />
         <Route path="community"               element={<Community />} />
+        <Route path="services"                element={<VetServices />} />
+        <Route path="shop"                    element={<OwnerShop />} />
+        <Route path="cart"                    element={<OwnerCart />} />
+        <Route path="adopt"                   element={<AdoptPet />} />
       </Route>
       <Route path="/vet/dm/:userId" element={<ProtectedRoute role="vet"><DirectMessage /></ProtectedRoute>} />
 

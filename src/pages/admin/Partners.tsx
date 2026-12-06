@@ -8,6 +8,7 @@ import type { Role } from '../../types';
 import LiveRouteMap, { MapMarker } from '../../components/map/LiveRouteMap';
 import { geocodeAddress } from '../../lib/geocode';
 import { isValidCoord } from '../../lib/geo';
+import PinDropPicker from '../../components/map/PinDropPicker';
 
 type Tab = 'vet' | 'shopowner';
 
@@ -18,54 +19,51 @@ const TAB_META: Record<Tab, { label: string; singular: string; icon: typeof Stet
 
 const BLANK = { name: '', email: '', phone: '', password: '', businessName: '', businessAddress: '', lat: null as number | null, lng: null as number | null };
 
-/** Pins an address or the device's current position, with a small live preview. Shared by the Add form and per-account editing below. */
+/** Pins an address, or a spot dropped on the map (Confirm or Back always returns to the form). Shared by the Add form and per-account editing below. */
 function LocationField({ address, lat, lng, onSet }: { address: string; lat: number | null; lng: number | null; onSet: (lat: number, lng: number) => void }) {
-  const [busy, setBusy] = useState<'address' | 'gps' | null>(null);
+  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [picking, setPicking] = useState(false);
+  const [pinnedAddress, setPinnedAddress] = useState('');
 
   const fromAddress = async () => {
     if (!address.trim()) { setErr('Type the address above first.'); return; }
     setErr('');
-    setBusy('address');
+    setBusy(true);
     const hit = await geocodeAddress(address);
-    setBusy(null);
-    if (!hit) { setErr('Could not find that address on the map. Try "Use current location" instead.'); return; }
+    setBusy(false);
+    if (!hit) { setErr('Could not find that address. Drop a pin on the map instead.'); return; }
     onSet(hit[0], hit[1]);
+    setPinnedAddress(address.trim());
   };
 
-  const fromGps = () => {
-    if (!navigator.geolocation) { setErr('Location is not available on this device.'); return; }
-    setErr('');
-    setBusy('gps');
-    navigator.geolocation.getCurrentPosition(
-      pos => { setBusy(null); onSet(pos.coords.latitude, pos.coords.longitude); },
-      () => { setBusy(null); setErr('Could not get your location. Check location permission and try again.'); },
-      { enableHighAccuracy: true, timeout: 10000 },
-    );
-  };
-
-  const markers: MapMarker[] = lat != null && lng != null ? [{ id: 'pin', lat, lng, kind: 'shop', title: 'Location' }] : [];
-
+  const has = lat != null && lng != null;
   return (
     <div>
-      <label className="text-xs font-semibold text-ink-secondary block mb-1">Map location (optional, but lets owners find them on the map)</label>
+      <label className="text-xs font-semibold text-ink-secondary block mb-1">Map location (lets owners find them on the map)</label>
       <div className="flex gap-2 mb-2">
-        <button type="button" onClick={fromAddress} disabled={busy !== null}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl border border-surface-border text-xs font-semibold text-ink-secondary disabled:opacity-50">
-          {busy === 'address' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />} Find from address
+        <button type="button" onClick={fromAddress} disabled={busy}
+          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-surface-border text-xs font-semibold text-ink-secondary disabled:opacity-50">
+          {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />} Find from address
         </button>
-        <button type="button" onClick={fromGps} disabled={busy !== null}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl border border-surface-border text-xs font-semibold text-ink-secondary disabled:opacity-50">
-          {busy === 'gps' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Navigation className="w-3.5 h-3.5" />} Use current location
+        <button type="button" onClick={() => { setErr(''); setPicking(true); }}
+          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold text-white" style={{ background: '#1B4332' }}>
+          <MapPin className="w-3.5 h-3.5" /> {has ? 'Move the pin' : 'Drop a pin on the map'}
         </button>
       </div>
       {err && <p className="text-[11px] text-red-600 mb-2">{err}</p>}
-      {lat != null && lng != null ? (
-        <div className="rounded-xl overflow-hidden border border-surface-border" style={{ height: 140 }}>
-          <LiveRouteMap markers={markers} center={[lat, lng]} zoom={14} fitKey={`${lat},${lng}`} />
-        </div>
+      {has ? (
+        <p className="text-[11px] font-semibold text-primary flex items-start gap-1.5"><Check className="w-3.5 h-3.5 shrink-0 mt-px" />
+          Pinned{pinnedAddress ? `: ${pinnedAddress}` : ` at ${lat!.toFixed(5)}, ${lng!.toFixed(5)}`}. It shows on the owners' maps once saved.</p>
       ) : (
-        <p className="text-[11px] text-ink-muted">No location pinned yet — they'll still show up everywhere else, just not on the map.</p>
+        <p className="text-[11px] text-ink-muted">Not pinned yet. Drag the map so the pin sits on the clinic or shop door, then Confirm.</p>
+      )}
+      {picking && (
+        <PinDropPicker
+          initial={has ? [lat!, lng!] : null}
+          onClose={() => setPicking(false)}
+          onConfirm={r => { onSet(r.lat, r.lng); setPinnedAddress(r.address); setPicking(false); }}
+        />
       )}
     </div>
   );
@@ -112,9 +110,49 @@ function LocationRow({ address, lat, lng, onSet }: { address: string; lat?: numb
  * these are businesses PawFleet vouches for, so an admin sets them up directly, the same trusted way
  * walkers are added in Admin > Walkers.
  */
+/** Full-screen map of every vet clinic and shop with a pin; tap a pin to see who it is. */
+function PartnersMap({ onClose }: { onClose: () => void }) {
+  const { data } = useApp();
+  const [show, setShow] = useState<'all' | Tab>('all');
+  const [sel, setSel] = useState('');
+  const pinned = data.users.filter(u => (u.role === 'vet' || u.role === 'shopowner') && isValidCoord(u.serviceLat, u.serviceLng));
+  const shown = pinned.filter(u => show === 'all' || u.role === show);
+  const markers: MapMarker[] = shown.map(u => ({ id: u.id, lat: u.serviceLat!, lng: u.serviceLng!, kind: u.role === 'vet' ? 'vet' : 'shop', title: u.businessName || u.name, selected: u.id === sel }));
+  const picked = shown.find(u => u.id === sel);
+  const missing = data.users.filter(u => (u.role === 'vet' || u.role === 'shopowner') && !isValidCoord(u.serviceLat, u.serviceLng)).length;
+  return (
+    <div className="fixed inset-0 z-[80] bg-white flex flex-col" style={{ height: '100dvh' }}>
+      <div className="flex items-center gap-2 px-3 pb-2 border-b border-surface-border" style={{ paddingTop: 'max(0.6rem, env(safe-area-inset-top))' }}>
+        <button type="button" onClick={onClose} aria-label="Close map" className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-surface-hover"><X className="w-5 h-5" /></button>
+        <p className="font-extrabold text-ink flex-1">Vets & shops on the map</p>
+        {(['all', 'vet', 'shopowner'] as const).map(k => (
+          <button key={k} type="button" onClick={() => setShow(k)}
+            className={`h-8 px-3 rounded-full text-xs font-bold ${show === k ? 'text-white' : 'bg-surface-secondary text-ink'}`}
+            style={show === k ? { background: '#1B4332' } : undefined}>{k === 'all' ? 'All' : k === 'vet' ? 'Vets' : 'Shops'}</button>
+        ))}
+      </div>
+      <div className="relative flex-1 min-h-0">
+        <LiveRouteMap markers={markers} fitKey={`${show}:${shown.length}`} onSelect={id => setSel(id)} onMapClick={() => setSel('')} />
+        {shown.length === 0 && <p className="absolute top-4 left-1/2 -translate-x-1/2 bg-white rounded-xl px-4 py-2 text-sm text-ink-muted shadow">Nobody pinned yet</p>}
+      </div>
+      <div className="px-4 pt-3 border-t border-surface-border" style={{ paddingBottom: 'max(0.8rem, env(safe-area-inset-bottom))' }}>
+        {picked ? (
+          <div>
+            <p className="font-extrabold text-ink">{picked.businessName || picked.name} <span className="text-xs font-bold text-ink-muted">· {picked.role === 'vet' ? 'Vet clinic' : 'Shop'}</span></p>
+            <p className="text-xs text-ink-muted">{[picked.businessAddress, picked.phone].filter(Boolean).join(' · ')}</p>
+          </div>
+        ) : (
+          <p className="text-xs text-ink-muted">{shown.length} on the map{missing ? ` · ${missing} not pinned yet (open them in the list to drop a pin)` : ''}. Tap a pin for details.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function AdminPartners() {
   const { data, addUser, updateUser } = useApp();
   const [tab, setTab] = useState<Tab>('vet');
+  const [showMap, setShowMap] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState(BLANK);
   const [showPw, setShowPw] = useState(false);
@@ -150,10 +188,17 @@ export default function AdminPartners() {
 
   return (
     <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-5">
-      <div>
-        <h1 className="pf-heading">Vets & Shop Owners</h1>
-        <p className="pf-subtitle">Add real business accounts. Self sign-up for these is switched off on purpose.</p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="pf-heading">Vets & Shop Owners</h1>
+          <p className="pf-subtitle">Add real business accounts. Self sign-up for these is switched off on purpose.</p>
+        </div>
+        <button type="button" onClick={() => setShowMap(true)}
+          className="shrink-0 h-10 px-4 rounded-xl text-sm font-bold text-white flex items-center gap-1.5" style={{ background: '#1B4332' }}>
+          <MapPin className="w-4 h-4" /> View map
+        </button>
       </div>
+      {showMap && <PartnersMap onClose={() => setShowMap(false)} />}
 
       <div className="flex gap-2">
         {(Object.keys(TAB_META) as Tab[]).map(t => {

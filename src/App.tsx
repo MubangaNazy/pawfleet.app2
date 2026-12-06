@@ -5,7 +5,7 @@ import { CartProvider } from './context/CartContext';
 import { ShopProvider } from './context/ShopContext';
 import { ToastProvider } from './components/ui/Toast';
 import SplashScreen from './components/SplashScreen';
-import WalkingDog from './components/WalkingDog';
+import JumpingDog from './components/JumpingDog';
 import AndroidBackButton from './components/AndroidBackButton';
 // Login / Register / Landing are needed immediately — keep static
 import Login from './pages/Login';
@@ -97,6 +97,7 @@ const SharedPetHealth   = lazy(() => import('./pages/SharedPetHealth'));
 const DeleteAccountPage = lazy(() => import('./pages/DeleteAccount'));
 const ForgotPassword    = lazy(() => import('./pages/ForgotPassword'));
 const ResetPassword     = lazy(() => import('./pages/ResetPassword'));
+const AuthCallback      = lazy(() => import('./pages/AuthCallback'));
 
 // ── Splash screen shown while Supabase connects ──────────────────────────────
 function AppLoadingScreen() {
@@ -141,11 +142,10 @@ function AppLoadingScreen() {
             <img src="/logo.png" alt="PawFleet" style={{ width: 104, height: 104, borderRadius: '22%', boxShadow: '0 16px 56px rgba(0,0,0,0.35)' }}/>
           </div>
           <p className="pf-text" style={{ fontWeight: 800, fontSize: 44, color: 'white', marginTop: 22, letterSpacing: '-0.025em' }}>PawFleet</p>
-          <p className="pf-tag" style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13, marginTop: 6, letterSpacing: '0.08em', textTransform: 'uppercase' }}>Zambia</p>
+          <p className="pf-tag" style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13, marginTop: 6, letterSpacing: '0.3em', textTransform: 'uppercase', position: 'relative', zIndex: 1 }}>Zambia</p>
+          {/* Golden retriever leaps in under the name, then waits panting */}
+          <JumpingDog />
         </div>
-
-        {/* Person + dog walking in place — centered at the bottom */}
-        <WalkingDog />
       </div>
     </div>
   );
@@ -254,6 +254,7 @@ function AppRoutes() {
       <Route path="/shared/pet-health/:token" element={<SharedPetHealth />} />
       <Route path="/delete-account" element={<DeleteAccountPage />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/auth/callback"  element={<AuthCallback />} />
       <Route path="/reset-password"  element={<ResetPassword />} />
       <Route path="/"               element={<RoleRedirect />} />
 

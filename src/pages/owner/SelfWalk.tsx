@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Play, Square, Pause, ChevronRight, Map as MapIcon, Loader2, RefreshCw, Volume2, VolumeX, Navigation } from 'lucide-react';
+import { ArrowLeft, Play, Square, Pause, ChevronRight, Loader2, RefreshCw, Volume2, VolumeX, Navigation, AlertTriangle, Layers } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import type { Dog } from '../../types';
 import LiveRouteMap from '../../components/map/LiveRouteMap';
@@ -10,6 +10,8 @@ import { useMyLocation } from '../../hooks/useMyLocation';
 import { LOOP_DIRECTIONS, loopBearing, planLoopRoute, type PlannedRoute } from '../../lib/routing';
 import { LatLng, formatKm, haversineKm } from '../../lib/geo';
 import { locationSupported, watchLocation } from '../../lib/nativeLocation';
+import WalkReady from '../../components/walk/WalkReady';
+import LostModeSheet, { type LastSeen } from '../../components/walk/LostModeSheet';
 import { getVoicePref, primeVoice, setVoicePref, stopSpeaking, voiceSupported } from '../../lib/voice';
 
 // ── Formatting helpers ───────────────────────────────────────
@@ -33,7 +35,7 @@ function pace(m: number, secs: number): string {
   return `${mins}:${String(s).padStart(2, '0')} /km`;
 }
 
-type Phase = 'select' | 'active' | 'summary';
+type Phase = 'select' | 'ready' | 'active' | 'summary';
 type Mode = 'route' | 'free';
 
 const MINUTES = [20, 30, 45, 60] as const;
@@ -76,6 +78,10 @@ export default function SelfWalk() {
   const [voiceOn, setVoiceOn] = useState(getVoicePref);
   const [overview, setOverview] = useState(false);
   const [overviewTick, setOverviewTick] = useState(0);
+  const [accuracy, setAccuracy] = useState<number | null>(null);
+  const [speedKmh, setSpeedKmh] = useState<number | null>(null);
+  const [lostOpen, setLostOpen] = useState(false);
+  const [lastSeen, setLastSeen] = useState<LastSeen | null>(null);
 
   const timerRef   = useRef<number | null>(null);
   const watchRef   = useRef<(() => void) | null>(null);
@@ -132,6 +138,9 @@ export default function SelfWalk() {
     setTrail([]);
     setCurrentPos(null);
     setOverview(false);
+    setLastSeen(null);
+    setAccuracy(null);
+    setSpeedKmh(null);
     lastPosRef.current = null;
     distRef.current = 0;
     pausedRef.current = false;
@@ -158,6 +167,8 @@ export default function SelfWalk() {
       (pos) => {
         const ll: LatLng = [pos.coords.latitude, pos.coords.longitude];
         setCurrentPos(ll);
+        setAccuracy(pos.coords.accuracy ?? null);
+        if (pos.coords.speed != null && pos.coords.speed >= 0) setSpeedKmh(pos.coords.speed * 3.6);
         if (pausedRef.current) return;
         if (lastPosRef.current) {
           const d = haversineKm(lastPosRef.current, ll) * 1000;
@@ -456,7 +467,7 @@ export default function SelfWalk() {
                 )}
               </div>
 
-              <button onClick={handleStart} disabled={!selectedDog || (mode === 'route' && !preview)}
+              <button onClick={() => setPhase('ready')} disabled={!selectedDog || (mode === 'route' && !preview)}
                 className="w-full h-16 rounded-3xl text-white font-extrabold text-lg flex items-center justify-center gap-3 transition-all active:scale-[0.98] disabled:opacity-40"
                 style={{ background: 'linear-gradient(135deg, #1B4332 0%, #2B8A50 100%)', boxShadow: '0 12px 32px rgba(27,67,50,0.32)' }}>
                 <Play className="w-6 h-6 fill-white" />
@@ -471,117 +482,134 @@ export default function SelfWalk() {
     );
   }
 
+  // ── READY: confetti + checklist, then start ─────────────────────
+  if (phase === 'ready') {
+    return (
+      <WalkReady dogs={selectedDogs} label={dogsLabel}
+        gps={!locationSupported() ? 'off' : loc.status === 'ok' ? 'ok' : loc.status === 'asking' || loc.status === 'idle' ? 'asking' : 'off'}
+        routeText={mode === 'route' && preview ? `${formatKm(preview.distanceKm)} loop, about ${minutes} minutes` : 'Free walk, go wherever you like'}
+        voiceText={voiceOn && voiceSupported() ? 'On: turn-by-turn in a woman’s voice' : 'Off: you can turn it on during the walk'}
+        onStart={handleStart} onClose={() => setPhase('select')} />
+    );
+  }
+
   // ── ACTIVE phase ──────────────────────────────────────────────
   if (phase === 'active') {
     const routeMode = mode === 'route' && !!activeRoute;
     const pct = tbt.guide && tbt.guide.totalKm > 0 ? Math.min(100, Math.round((tbt.progressKm / tbt.guide.totalKm) * 100)) : 0;
+    const gpsLevel = accuracy == null ? (currentPos ? 'Medium' : '—') : accuracy <= 15 ? 'High' : accuracy <= 40 ? 'Medium' : 'Low';
+    const gpsBars = gpsLevel === 'High' ? 3 : gpsLevel === 'Medium' ? 2 : gpsLevel === 'Low' ? 1 : 0;
+    const avgKmh = elapsed > 20 ? (distanceM / 1000) / (elapsed / 3600) : 0;
+    const speed = speedKmh ?? avgKmh;
+    const main = selectedDogs[0];
     return (
-      <div className="min-h-screen flex flex-col"
-        style={{ background: paused
-          ? 'linear-gradient(160deg, #1a1a2e 0%, #16213e 100%)'
-          : 'linear-gradient(160deg, #071a0e 0%, #0d2a1a 55%, #1B4332 100%)' }}>
-
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 pt-6 pb-2 shrink-0">
-          <button onClick={() => { if (window.confirm('Stop this walk?')) handleStop(); }}
-            className="w-10 h-10 rounded-2xl flex items-center justify-center"
-            style={{ background: 'rgba(255,255,255,0.1)' }}>
-            <ArrowLeft className="w-5 h-5 text-white" />
-          </button>
-          <div className="text-center">
-            <p className="text-white/60 text-xs font-bold uppercase tracking-widest">
-              {paused ? '⏸ Paused' : '🟢 In Progress'}
-            </p>
-            {selectedDog && <p className="text-white font-bold text-sm mt-0.5">{dogsLabel}</p>}
-          </div>
-          <div className="w-10 flex items-center justify-end">
-            <MapIcon className="w-5 h-5 text-green-400/60" />
-          </div>
-        </div>
-
-        {/* Live Map with turn-by-turn on top */}
-        <div className="relative shrink-0 mx-4 rounded-3xl overflow-hidden" style={{ height: '46vh', border: '1px solid rgba(255,255,255,0.08)' }}>
+      <div className="fixed inset-0 z-40 flex flex-col bg-[#EEF3F0]">
+        {/* Map fills the screen */}
+        <div className="absolute inset-0">
           <LiveRouteMap
             markers={[
               ...(activeRoute ? [{ id: 'start', lat: activeRoute.points[0][0], lng: activeRoute.points[0][1], kind: 'pickup' as const }] : []),
-              ...(currentPos ? [{ id: 'me', lat: currentPos[0], lng: currentPos[1], kind: 'dog' as const, live: !paused }] : []),
+              ...(lastSeen ? [{ id: 'lost', lat: lastSeen.pos[0], lng: lastSeen.pos[1], kind: 'lost' as const, title: 'Last seen' }] : []),
+              ...(currentPos ? [{ id: 'me', lat: currentPos[0], lng: currentPos[1], kind: 'dog' as const, live: !paused, photo: main?.imageUrl || '/landing/front.webp' }] : []),
             ]}
             lines={[
               ...routeLines,
-              ...(trail.length > 1 ? [{ id: 'trail', points: trail, color: '#1B4332', width: 4 }] : []),
+              ...(trail.length > 1 ? [{ id: 'trail', points: trail, color: '#2B8A50', width: 5 }] : []),
             ]}
             center={currentPos ?? activeRoute?.points[0] ?? [-15.4167, 28.2833]}
             zoom={16}
             follow={overview || !currentPos ? null : currentPos}
             fitKey={overview ? overviewTick : undefined}
+            bottomPadding={300}
           />
-          {routeMode && (
-            <GuidanceBanner className="absolute top-3 left-3 right-3 z-[1001]" tbt={tbt} voiceOn={voiceOn} voiceAvailable={voiceSupported()}
-              onToggleVoice={toggleVoice} endLabel="where you started" />
-          )}
-          <div className="absolute left-3 bottom-3 z-[1000] flex gap-2">
-            <button type="button" onClick={() => { setOverview(true); setOverviewTick(t => t + 1); }}
-              className="h-9 px-3 rounded-2xl bg-white shadow-lg text-[11px] font-bold text-ink active:scale-95">Whole route</button>
-            {overview && (
-              <button type="button" onClick={() => setOverview(false)}
-                className="h-9 px-3 rounded-2xl text-white shadow-lg text-[11px] font-bold active:scale-95 flex items-center gap-1"
-                style={{ background: '#1B4332' }}><Navigation className="w-3 h-3" /> Follow me</button>
-            )}
-          </div>
         </div>
 
-        {gpsNote && <p className="text-yellow-400/80 text-xs font-medium text-center mt-2 px-4">{gpsNote}</p>}
-
-        {/* Timer + Stats */}
-        <div className="flex-1 flex flex-col justify-center px-5 gap-3 mt-2">
-          <div className="flex items-center justify-center gap-3">
-            {!paused && <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />}
-            <p style={{ fontSize: 52, fontWeight: 900, color: 'white', fontVariantNumeric: 'tabular-nums', lineHeight: 1, letterSpacing: '-0.04em' }}>
-              {fmtTime(elapsed)}
-            </p>
-          </div>
-
-          {routeMode && (
-            <div>
-              <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.12)' }}>
-                <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: '#52B788' }} />
+        {/* Top: back + dog card (+ directions) */}
+        <div className="relative z-10 px-4 space-y-2" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
+          <div className="flex items-center gap-2">
+            <button onClick={() => { if (window.confirm('Stop this walk?')) handleStop(); }} aria-label="Stop walk"
+              className="w-11 h-11 rounded-2xl bg-white shadow-lg flex items-center justify-center shrink-0"><ArrowLeft className="w-5 h-5 text-ink" /></button>
+            <div className="flex-1 min-w-0 bg-white rounded-2xl shadow-lg px-3 py-2 flex items-center gap-2.5">
+              <div className="w-10 h-10 rounded-full overflow-hidden bg-[#EBF5EF] shrink-0 border-2 border-[#52B788]">
+                {main?.imageUrl ? <img src={main.imageUrl} alt="" className="w-full h-full object-cover" /> : <img src="/landing/front.webp" alt="" className="w-full h-auto mt-1" />}
               </div>
-              <p className="text-white/50 text-[10px] font-bold uppercase tracking-wide mt-1 text-center">
-                {pct}% of route · {formatKm(tbt.remainingKm)} to go
-              </p>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-extrabold text-ink truncate">{dogsLabel}</p>
+                <p className={`text-[11px] font-semibold ${paused ? 'text-amber-600' : 'text-[#2B8A50]'}`}>{paused ? 'Paused' : lastSeen ? 'Lost mode on' : 'Walking · live'}</p>
+              </div>
+              <div className="flex items-end gap-0.5 h-4 shrink-0" aria-label={`GPS ${gpsLevel}`}>
+                {[1, 2, 3].map(i => <span key={i} className="w-1.5 rounded-sm" style={{ height: 4 + i * 4, background: i <= gpsBars ? '#2B8A50' : '#D1D5DB' }} />)}
+              </div>
+            </div>
+            <button type="button" onClick={() => { setOverview(o => !o); setOverviewTick(t => t + 1); }} aria-label={overview ? 'Follow me' : 'Whole route'}
+              className="w-11 h-11 rounded-2xl bg-white shadow-lg flex items-center justify-center shrink-0">
+              {overview ? <Navigation className="w-5 h-5 text-[#1B4332]" /> : <Layers className="w-5 h-5 text-ink" />}
+            </button>
+          </div>
+          {routeMode && (
+            <GuidanceBanner tbt={tbt} voiceOn={voiceOn} voiceAvailable={voiceSupported()} onToggleVoice={toggleVoice} endLabel="where you started" />
+          )}
+          {gpsNote && <p className="text-[11px] font-semibold text-amber-800 bg-amber-50/95 rounded-xl px-3 py-1.5 shadow">{gpsNote}</p>}
+        </div>
+
+        <div className="flex-1" />
+
+        {/* Bottom panel */}
+        <div className="relative z-10 bg-white rounded-t-[28px] shadow-[0_-10px_30px_rgba(0,0,0,0.12)] px-5 pt-3" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
+          <div className="w-10 h-1 rounded-full bg-gray-200 mx-auto mb-3" />
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[34px] font-black text-ink tabular-nums leading-none tracking-tight">{fmtTime(elapsed)}</p>
+              <p className="text-xs text-ink-muted mt-1">{routeMode ? `${pct}% of route · ${formatKm(tbt.remainingKm)} to go` : 'Free walk'}</p>
+            </div>
+            <span className={`mt-1 px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 ${paused ? 'bg-amber-50 text-amber-700' : 'bg-[#EBF5EF] text-[#1B4332]'}`}>
+              {!paused && <span className="w-1.5 h-1.5 rounded-full bg-[#2B8A50] animate-pulse" />}{paused ? 'Paused' : 'Live'}
+            </span>
+          </div>
+          {routeMode && (
+            <div className="h-1.5 rounded-full overflow-hidden bg-[#EEF5F1] mt-3">
+              <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: 'linear-gradient(90deg,#52B788,#2B8A50)' }} />
             </div>
           )}
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-4 gap-2 mt-3">
             {[
-              { label: 'Distance', value: fmtDist(distanceM) },
-              { label: 'Pace',     value: pace(distanceM, elapsed) },
-              { label: 'Calories', value: `~${Math.round(distRef.current / 1000 * 4.5 + 1)} kcal` },
-            ].map(s => (
-              <div key={s.label} className="py-3 rounded-2xl text-center"
-                style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)' }}>
-                <p className="text-base font-black text-white tabular-nums leading-none">{s.value}</p>
-                <p className="text-white/50 text-[10px] font-bold uppercase tracking-wide mt-1">{s.label}</p>
+              { label: 'Speed', value: speed > 0.2 ? `${speed.toFixed(1)}` : '0.0', unit: 'km/h' },
+              { label: 'Distance', value: distanceM < 1000 ? `${Math.round(distanceM)}` : (distanceM / 1000).toFixed(2), unit: distanceM < 1000 ? 'm' : 'km' },
+              { label: 'Pace', value: pace(distanceM, elapsed).replace(' /km', ''), unit: '/km' },
+              { label: 'GPS', value: gpsLevel, unit: accuracy != null ? `±${Math.round(accuracy)} m` : '' },
+            ].map(x => (
+              <div key={x.label} className="rounded-2xl border border-[#EEF5F1] py-2.5 text-center">
+                <p className="text-[10px] font-bold text-ink-muted uppercase tracking-wide">{x.label}</p>
+                <p className="text-[15px] font-black text-ink tabular-nums leading-tight mt-0.5">{x.value}</p>
+                <p className="text-[9px] text-ink-muted">{x.unit}</p>
               </div>
             ))}
           </div>
+
+          <div className="flex gap-2 mt-3">
+            <button onClick={handlePause}
+              className="flex-1 h-12 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 active:scale-95 border-2"
+              style={{ borderColor: '#CFE7D9', color: '#1B4332', background: paused ? '#EBF5EF' : 'white' }}>
+              {paused ? <><Play className="w-4 h-4 fill-current" /> Resume</> : <><Pause className="w-4 h-4" /> Pause</>}
+            </button>
+            <button onClick={handleStop}
+              className="flex-1 h-12 rounded-2xl font-extrabold text-white text-sm flex items-center justify-center gap-2 active:scale-95"
+              style={{ background: 'linear-gradient(135deg,#2B8A50,#1B4332)' }}>
+              <Square className="w-4 h-4 fill-white" /> Finish walk
+            </button>
+          </div>
+          <button onClick={() => setLostOpen(true)}
+            className="mt-2.5 w-full h-12 rounded-full border-2 border-red-500 text-red-600 text-sm font-extrabold flex items-center justify-center gap-2 active:scale-[0.99]"
+            style={{ background: lastSeen ? '#FEF2F2' : 'white' }}>
+            <AlertTriangle className="w-4 h-4" /> {lastSeen ? 'Lost mode is on' : 'Activate Lost Mode'}
+          </button>
         </div>
 
-        {/* Controls */}
-        <div className="px-5 pb-10 space-y-3 shrink-0">
-          <button onClick={handlePause}
-            className="w-full py-4 rounded-3xl font-bold text-sm flex items-center justify-center gap-2 transition-all active:scale-95"
-            style={{ background: paused ? 'rgba(82,183,136,0.18)' : 'rgba(255,255,255,0.08)',
-              border: `1.5px solid ${paused ? '#52B788' : 'rgba(255,255,255,0.12)'}`,
-              color: paused ? '#52B788' : 'rgba(255,255,255,0.75)' }}>
-            {paused ? <><Play className="w-4 h-4 fill-current" /> Resume Walk</> : <><Pause className="w-4 h-4" /> Pause</>}
-          </button>
-          <button onClick={handleStop}
-            className="w-full py-4 rounded-3xl font-extrabold text-white text-sm flex items-center justify-center gap-2 active:scale-95 transition-all"
-            style={{ background: tbt.arrived ? 'linear-gradient(135deg, #2B8A50, #1B4332)' : 'linear-gradient(135deg, #DC2626, #991B1B)', boxShadow: '0 6px 20px rgba(0,0,0,0.3)' }}>
-            <Square className="w-4 h-4 fill-white" /> {tbt.arrived ? 'Finish walk' : 'Finish Walk'}
-          </button>
-        </div>
+        {lostOpen && (
+          <LostModeSheet dogs={selectedDogs} pos={currentPos ?? loc.pos} lastSeen={lastSeen}
+            onMark={setLastSeen} onClose={() => setLostOpen(false)} />
+        )}
       </div>
     );
   }

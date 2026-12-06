@@ -29,6 +29,11 @@ export default function AndroidBackButton() {
         if (HOME_ROUTES.has(pathRef.current) || !canGoBack) App.exitApp();
         else navigate(-1);
       }).then(h => { remove = () => h.remove(); });
+      // Back from Google sign-in (com.pawfleet.app://auth-callback): keep the session, then go home.
+      App.addListener('appUrlOpen', ({ url }) => {
+        import('../lib/oauth').then(({ finishSignInFromUrl }) => finishSignInFromUrl(url))
+          .then(ok => { if (ok) navigate('/auth/callback', { replace: true }); });
+      }).then(h => { const prev = remove; remove = () => { prev?.(); h.remove(); }; });
     }).catch(() => { /* plugin missing: Capacitor's default back behaviour applies */ });
 
     // Tapping a push notification opens the screen it is about (e.g. the walk chat).

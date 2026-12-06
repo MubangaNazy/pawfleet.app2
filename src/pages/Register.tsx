@@ -5,6 +5,8 @@ import {
   ArrowRight, Check, Shield, Camera, CreditCard, Store, MapPin,
 } from 'lucide-react';
 import PawFleetLogo from '../components/ui/PawFleetLogo';
+import GoogleG from '../components/ui/GoogleG';
+import { signInWithGoogle } from '../lib/oauth';
 import { useApp } from '../context/AppContext';
 import { prepareImage } from '../lib/image';
 import ApplicationForm from '../components/apply/ApplicationForm';
@@ -27,6 +29,8 @@ function photoAnswers(_service: ApplyService, v: ApplicationValues): Application
 }
 
 export default function Register() {
+  const [gBusy, setGBusy] = useState(false);
+  const [gError, setGError] = useState('');
   const { register } = useApp();
   const navigate = useNavigate();
   const fileRef    = useRef<HTMLInputElement>(null);
@@ -232,6 +236,22 @@ export default function Register() {
               </button>
             ))}
           </div>
+
+          {kind === 'owner' && (
+            <div className="mb-6">
+              <button type="button" disabled={gBusy}
+                onClick={async () => { setGError(''); setGBusy(true); const m = await signInWithGoogle(); if (m) { setGError(m); setGBusy(false); } }}
+                className="w-full h-[52px] rounded-2xl bg-white border-2 border-[#E5E7EB] flex items-center justify-center gap-3 text-[15px] font-bold text-ink hover:bg-gray-50 shadow-sm disabled:opacity-60">
+                <GoogleG /> Sign up with Google
+              </button>
+              {gError && <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-2">{gError}</p>}
+              <div className="flex items-center gap-3 mt-5">
+                <span className="flex-1 h-px bg-[#E3EFE8]" />
+                <span className="text-[12px] font-bold" style={{ color: '#B7791F' }}>Or sign up with email</span>
+                <span className="flex-1 h-px bg-[#E3EFE8]" />
+              </div>
+            </div>
+          )}
 
           {(kind === 'groomer' || kind === 'breeder') && (
             <div className="grid grid-cols-2 gap-2 mb-5 p-1 rounded-2xl bg-gray-100">

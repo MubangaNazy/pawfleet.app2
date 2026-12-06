@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Check, ChevronRight, ExternalLink, Loader2, MapPin, MessageCircle, Navigation, Phone, Pin as PinIcon, Search } from 'lucide-react';
 import VetSlotPicker from '../../components/vet/VetSlotPicker';
+import { vetHours, fetchBusy } from '../../lib/vetSchedule';
 import { VET_SERVICES, vetPrice, hasOwnPrices, vetSedationFee, transportQuote } from '../../lib/vetServices';
 import { dogsTag } from '../../lib/multiDog';
 import { useApp } from '../../context/AppContext';
@@ -83,6 +84,7 @@ export default function VetBooking() {
   });
   const [bookingTime,     setBookingTime]    = useState('09:00');
   const [submitting,      setSubmitting]     = useState(false);
+  const [slotRefresh,     setSlotRefresh]    = useState(0);
   const [bookingError,    setBookingError]   = useState('');
   const [done,            setDone]           = useState(false);
   const [osm,             setOsm]            = useState<OsmPlace[]>([]);
@@ -204,6 +206,19 @@ export default function VetBooking() {
     if (!selectedPet || !bookingDate || !bookingTime || !currentUser || !chosen || offeredServices.length === 0) return;
     setSubmitting(true);
     setBookingError('');
+    const startsAt = new Date(`${bookingDate}T${bookingTime}:00`);
+    const slotMinutes = chosenVet ? vetHours(chosenVet).slotMinutes : 60;
+    // Someone may have taken this time while the form was open: check again just before booking.
+    if (chosenVet) {
+      const busy = await fetchBusy(chosenVet.id, bookingDate, bookingDate);
+      const end = startsAt.getTime() + slotMinutes * 60000;
+      if (busy.some(b => startsAt.getTime() < b.start.getTime() + b.minutes * 60000 && end > b.start.getTime())) {
+        setSubmitting(false);
+        setBookingError(`Sorry, ${bookingTime} was just booked by someone else. Please pick another time.`);
+        setSlotRefresh(n => n + 1);
+        return;
+      }
+    }
     const note = [
       `VET BOOKING: ${serviceLabel}`,
       offeredServices.length > 1 || clinicPrices ? `Services: ${offeredServices.map(s => `${s.label} K${priceOf(s)}`).join(', ')}` : null,
@@ -225,15 +240,21 @@ export default function VetBooking() {
       ownerId: currentUser.id,
       walkerId: chosen.vetUserId,
       status: 'pending',
-      scheduledDate: new Date(`${bookingDate}T${bookingTime}:00`).toISOString(),
-      duration: 60,
+      scheduledDate: startsAt.toISOString(),
+      duration: slotMinutes,
       price: total,
       walkerEarning: transportFee,
       notes: note,
       startLocation: needsTransport && loc.pos ? { lat: loc.pos[0], lng: loc.pos[1], address: 'Owner location (pickup for vet transport)' } : undefined,
     });
     setSubmitting(false);
-    if (res.error) { setBookingError(res.error); return; }
+    if (res.error) {
+      if (/PF_SLOT_TAKEN/.test(res.error)) {
+        setBookingError(`Sorry, ${bookingTime} was just booked by someone else. Please pick another time.`);
+        setSlotRefresh(n => n + 1);
+      } else setBookingError(res.error);
+      return;
+    }
     setDone(true);
   };
 
@@ -547,7 +568,7 @@ export default function VetBooking() {
 
         {/* ── Day & time: the chosen clinic's free times ── */}
         <VetSlotPicker vet={chosenVet} clinicName={chosen?.name} date={bookingDate} time={bookingTime} minDate={today}
-          onDate={setBookingDate} onTime={setBookingTime} />
+          onDate={setBookingDate} onTime={setBookingTime} refresh={slotRefresh} />
 
         {/* ── Price breakdown ── */}
         <div className="rounded-3xl overflow-hidden" style={{ background: 'linear-gradient(135deg, #0F766E, #0891B2)' }}>

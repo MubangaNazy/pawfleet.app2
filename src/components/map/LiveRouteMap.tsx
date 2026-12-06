@@ -3,7 +3,7 @@ import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { LatLng, LUSAKA } from '../../lib/geo';
 
-export type MarkerKind = 'walker' | 'walker-offline' | 'groomer' | 'me' | 'owner' | 'pickup' | 'job' | 'dog' | 'vet' | 'vet-listed' | 'trainer' | 'shop';
+export type MarkerKind = 'walker' | 'walker-offline' | 'groomer' | 'me' | 'owner' | 'pickup' | 'job' | 'dog' | 'vet' | 'vet-listed' | 'trainer' | 'shop' | 'lost';
 
 export interface MapMarker {
   id: string;
@@ -14,6 +14,8 @@ export interface MapMarker {
   live?: boolean;
   selected?: boolean;
   title?: string;
+  /** Show this picture in the pin (e.g. the dog's own photo on My Walk). */
+  photo?: string;
 }
 
 export interface MapLine {
@@ -50,6 +52,10 @@ function ensureStyles() {
     .pf-pin { position: relative; display:flex; align-items:center; justify-content:center; transition: transform .2s ease; cursor: pointer; }
     .pf-pin.sel { transform: scale(1.22); z-index: 5; }
     .pf-ring { position:absolute; inset:0; border-radius:50%; background: rgba(43,138,80,.45); animation: pf-live-ring 1.8s ease-out infinite; pointer-events:none; }
+    .pf-photo { position:relative; width:56px; height:66px; display:flex; flex-direction:column; align-items:center; }
+    .pf-photo .pf-face { position:relative; width:56px; height:56px; border-radius:50%; border:4px solid #fff; box-shadow:0 6px 16px rgba(0,0,0,.35); background:#EBF5EF center/cover no-repeat; z-index:1; }
+    .pf-photo .pf-tip { width:0; height:0; border-left:8px solid transparent; border-right:8px solid transparent; border-top:11px solid #fff; margin-top:-3px; filter: drop-shadow(0 3px 2px rgba(0,0,0,.25)); }
+    .pf-photo .pf-ring { width:56px; height:56px; top:0; left:0; inset:auto; }
   `;
   document.head.appendChild(s);
 }
@@ -67,9 +73,26 @@ const KIND: Record<MarkerKind, { size: number; bg: string; glyph: string; opacit
   'vet-listed':     { size: 34, bg: 'linear-gradient(135deg,#64748B,#94A3B8)', glyph: '🏥', opacity: 0.9 },
   trainer:          { size: 40, bg: 'linear-gradient(135deg,#1B4332,#2B8A50)', glyph: '🎓' },
   shop:             { size: 40, bg: 'linear-gradient(135deg,#B45309,#F59E0B)', glyph: '🛍️' },
+  lost:             { size: 40, bg: 'linear-gradient(135deg,#DC2626,#F87171)', glyph: '❗' },
 };
 
+function buildPhotoPin(m: MapMarker): HTMLDivElement {
+  const root = document.createElement('div');
+  root.className = 'pf-photo';
+  if (m.live) { const ring = document.createElement('span'); ring.className = 'pf-ring'; root.appendChild(ring); }
+  const face = document.createElement('div');
+  face.className = 'pf-face';
+  face.style.backgroundImage = `url("${m.photo!.replace(/"/g, '%22')}")`;
+  const tip = document.createElement('div');
+  tip.className = 'pf-tip';
+  root.appendChild(face);
+  root.appendChild(tip);
+  if (m.title) root.title = m.title;
+  return root;
+}
+
 function buildPin(m: MapMarker): HTMLDivElement {
+  if (m.photo) return buildPhotoPin(m);
   const k = KIND[m.kind];
   const root = document.createElement('div');
   root.style.width = root.style.height = `${k.size}px`;
@@ -92,7 +115,7 @@ function buildPin(m: MapMarker): HTMLDivElement {
   return root;
 }
 
-const pinSignature = (m: MapMarker) => `${m.kind}|${m.live ? 1 : 0}|${m.selected ? 1 : 0}|${m.title ?? ''}`;
+const pinSignature = (m: MapMarker) => `${m.kind}|${m.live ? 1 : 0}|${m.selected ? 1 : 0}|${m.title ?? ''}|${m.photo ?? ''}`;
 
 export default function LiveRouteMap({ markers, lines = [], center = LUSAKA, zoom = 13, fitKey, follow, bottomPadding = 0, onSelect, onMapClick }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -200,7 +223,7 @@ export default function LiveRouteMap({ markers, lines = [], center = LUSAKA, zoo
       existing?.marker.remove();
       const el = buildPin(m);
       el.addEventListener('click', e => { e.stopPropagation(); cbRef.current.onSelect?.(m.id); });
-      const marker = new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([m.lng, m.lat]).addTo(map);
+      const marker = new maplibregl.Marker({ element: el, anchor: m.photo ? 'bottom' : 'center' }).setLngLat([m.lng, m.lat]).addTo(map);
       pins.set(m.id, { marker, sig });
     });
     pins.forEach((p, id) => { if (!seen.has(id)) { p.marker.remove(); pins.delete(id); } });

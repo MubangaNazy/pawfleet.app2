@@ -224,7 +224,8 @@ function AddDogModal({ onClose }: { onClose: () => void }) {
 export default function OwnerDogs() {
   const { data, currentUser, loading } = useApp();
   const myDogs = data.dogs.filter(d => d.ownerId === currentUser?.id);
-  const [showAdd, setShowAdd] = useState(false);
+  // Opened with ?add=1 (e.g. "Add a pet" on Profile): start with the form open.
+  const [showAdd, setShowAdd] = useState(() => new URLSearchParams(window.location.search).get('add') === '1');
 
   return (
     <div className="min-h-screen" style={{ background: '#F4F7F5' }}>

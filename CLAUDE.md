@@ -168,6 +168,14 @@ See `docs/REALIGNMENT.md` for the diagnosis, system map and two-phone test.
 - Admin Vets & Shops: location via `PinDropPicker` (no embedded map), "View map" of all partners.
 - Lenco returns `401 No IP Address has been whitelisted`: owner is asking Lenco to turn the IP whitelist off (Vercel has no fixed IPs).
 
+## Redesigns from the owner's reference images (2026-12-07)
+- Loading screen: golden retriever jumps in under the name (`components/JumpingDog.tsx`, `public/splash/dog-jump.webp` plays once then `dog-idle.webp` loops; cut from the owner's GIF with a see-through background).
+- Login (`pages/Login.tsx`): "Welcome / Back" + PawFleet dog in a circle, white Login card, **Continue with Google** (`src/lib/oauth.ts`, `/auth/callback` = `pages/AuthCallback.tsx`). Register has "Sign up with Google" for owners. A first Google sign-in creates an **owner** row (AppContext auth listener, only for non-email providers). Android returns via `com.pawfleet.app://auth-callback` (intent filter + `@capacitor/browser` + `appUrlOpen` in `AndroidBackButton.tsx`). If Google is off in Supabase the button says so instead of failing. Apple sign-in waits for the Apple Developer account.
+- Profile top (`components/profile/ProfileTop.tsx`): greeting card, Your pets cards (first dark), Pet care nearby (nearest PawFleet vet + groomer with service buttons). `/owner/dogs?add=1` opens Add pet.
+- Adopt a Pet: first-visit intro (`pf_adopt_intro_seen`), greeting, category circles (All/Dogs/Puppies/Other pets/Saved), swipe cards, full pet profile with Sex/Age/Breed tiles and "I want him/her".
+- My Walk: confetti "ready" screen (`components/walk/WalkReady.tsx`), full-screen map with the dog's photo as the marker (`MapMarker.photo`), stats (speed, distance, pace, GPS), **Lost mode** (`components/walk/LostModeSheet.tsx`): red last-seen pin, push alert to up to 30 approved walkers within 15 km (`lost_dog`, opens Google Maps), canvas poster + WhatsApp text.
+- Vet time: `VetSlotPicker` is a day strip + Morning/Afternoon times for every clinic; booking re-checks the slot, and trigger `trg_vet_no_double_booking` (`20261207_vet_no_double_booking.sql`, error `PF_SLOT_TAKEN`) refuses overlapping vet bookings. Vet bookings now last one slot (`vetHours.slotMinutes`).
+
 ## Pending / Known Issues
 - [ ] iOS: needs a Mac + an **active** Apple Developer account ($99/yr) before `npx cap add ios` + Xcode work can start
 - [ ] WhatsApp OTP: needs the owner to set up a WhatsApp Business API account first
@@ -197,6 +205,7 @@ Source of truth is `supabase/migrations/*.sql`, run manually in the Supabase SQL
 - `20261203_journal_memories.sql` — health_journal title / photo_url / details, memory + behaviour types
 - `20261203_journal_voice.sql` — voice type, audio_url, update policy, journal-audio bucket
 - `20261206_vet_calendar.sql` — `pf_vet_busy` RPC, vets may list pets on Adopt a Pet
+- `20261207_vet_no_double_booking.sql` — one booking per vet per time slot (trigger)
 
 When adding a new one: write the file, tell the owner the exact SQL to paste into the SQL Editor, and don't assume it's applied until they confirm (there's no automated way to run it from here).
 

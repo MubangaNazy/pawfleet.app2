@@ -1,6 +1,7 @@
 import { useRef, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CreditCard, Bell, Heart, Shield, ChevronRight, LogOut, Dog, Camera, Upload, X, Check, Pencil } from 'lucide-react';
+import { CreditCard, Bell, Heart, Shield, ChevronRight, LogOut, Camera, Upload, X, Check } from 'lucide-react';
+import ProfileTop from '../../components/profile/ProfileTop';
 import VoiceChoiceRow from '../../components/account/VoiceChoiceRow';
 import { useApp } from '../../context/AppContext';
 import { isThisMonth } from 'date-fns';
@@ -166,7 +167,6 @@ export default function Profile() {
   const completedWalks = myWalks.filter(w => w.status === 'completed');
   const thisMonthWalks = completedWalks.filter(w => isThisMonth(new Date(w.scheduledDate)));
   const totalSpent     = thisMonthWalks.reduce((s, w) => s + ((w as any).ownerCost || w.price || 0), 0);
-  const streak         = computeStreak(myWalks);
 
   const achievementProgress = ACHIEVEMENT_DEFS.map(def => {
     const { current, target } = getAchievementProgress(def.id, completedWalks.length, myDogs.length, thisMonthWalks.length);
@@ -191,7 +191,6 @@ export default function Profile() {
   }, [completedWalks.length, myDogs.length, thisMonthWalks.length]);
 
   const earnedCount = achievementProgress.filter(a => a.earned).length;
-  const initials    = currentUser?.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() || '?';
   const handleLogout = () => { logout(); navigate('/login'); };
 
   const claimKey = `pawfleet_achiev_claimed_${currentUser?.id}`;
@@ -203,42 +202,12 @@ export default function Profile() {
     setClaimed(next);
     localStorage.setItem(claimKey, JSON.stringify(next));
   };
-  const claimedAchievements = achievementProgress.filter(a => a.earned && claimed.includes(a.id));
 
   return (
-    <div className="bg-white min-h-screen pb-28">
+    <div className="min-h-screen pb-28" style={{ background: '#F4F9F6' }}>
       <div className="max-w-lg mx-auto px-4 pt-5 space-y-5">
 
-        {/* User info row */}
-        <div className="flex items-center gap-3">
-          <div className="relative w-14 h-14 rounded-2xl overflow-hidden shrink-0" style={{ background: '#1B4332' }}>
-            {currentUser?.imageUrl
-              ? <img src={currentUser.imageUrl} alt={currentUser.name} className="w-full h-full object-cover" />
-              : <div className="w-full h-full flex items-center justify-center text-xl font-extrabold text-white">{initials}</div>}
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="font-extrabold text-ink text-lg leading-tight">{currentUser?.name}</p>
-            <p className="text-sm text-ink-secondary truncate">{currentUser?.email || currentUser?.phone}</p>
-            {streak > 0 && (
-              <p className="text-xs font-bold mt-0.5" style={{ color: '#E67E22' }}>🔥 {streak}-day streak</p>
-            )}
-            {claimedAchievements.length > 0 && (
-              <div className="flex flex-wrap gap-1 mt-1.5">
-                {claimedAchievements.map(a => (
-                  <span key={a.id} title={a.label}
-                    className="w-7 h-7 rounded-full flex items-center justify-center text-base border-2 border-white shadow-sm"
-                    style={{ background: '#EBF5EF' }}>
-                    {a.icon}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-          <button type="button" onClick={() => setShowEdit(true)}
-            className="w-9 h-9 flex items-center justify-center rounded-full border border-surface-border hover:bg-surface-hover text-ink-secondary">
-            <Pencil className="w-4 h-4" />
-          </button>
-        </div>
+        <ProfileTop onEdit={() => setShowEdit(true)} />
 
         {/* Monthly spending card */}
         <div className="rounded-3xl p-5 text-white" style={{ background: 'linear-gradient(135deg, #1B4332, #2B8A50)' }}>
@@ -307,33 +276,6 @@ export default function Profile() {
               );
             })}
           </div>
-        </div>
-
-        {/* My dogs */}
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <p className="font-bold text-ink">My dog{myDogs.length !== 1 ? 's' : ''}</p>
-            <button onClick={() => navigate('/owner/dogs')} className="text-xs text-ink-secondary font-medium hover:text-primary">Manage →</button>
-          </div>
-          {myDogs.length === 0 ? (
-            <p className="text-sm text-ink-muted">No dogs registered yet</p>
-          ) : (
-            <div className="space-y-2">
-              {myDogs.map(dog => (
-                <button key={dog.id} onClick={() => navigate(`/owner/dogs/${dog.id}`)}
-                  className="w-full flex items-center gap-3 p-3.5 rounded-2xl border border-surface-border bg-white hover:bg-surface-hover transition-colors text-left">
-                  <div className="w-12 h-12 rounded-2xl overflow-hidden bg-surface-secondary flex items-center justify-center shrink-0">
-                    {dog.imageUrl ? <img src={dog.imageUrl} alt={dog.name} className="w-full h-full object-cover" /> : <Dog className="w-6 h-6 text-ink-muted" />}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-bold text-ink">{dog.name}</p>
-                    <p className="text-xs text-ink-muted">{dog.breed || 'Mixed'}{dog.age ? ` · ${dog.age} yrs` : ''}</p>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-ink-muted" />
-                </button>
-              ))}
-            </div>
-          )}
         </div>
 
         {/* Menu items */}

@@ -383,10 +383,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // ── Auth state change ────────────────────────────────────────
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (event === 'SIGNED_IN' && session?.user) {
+      // INITIAL_SESSION: arriving straight back from Google, the session can be read before this listener exists.
+      const fresh = event === 'SIGNED_IN' || (event === 'INITIAL_SESSION' && !localStorage.getItem('pawfleet_user'));
+      if (fresh && session?.user) {
         const authUser = session.user;
         loadData();
-        const { data: row } = await supabase.from('users').select('*').eq('id', authUser.id).maybeSingle();
+        let { data: row } = await supabase.from('users').select('*').eq('id', authUser.id).maybeSingle();
+        // First Google sign-in: no profile yet, so make an owner account from the Google name and photo.
+        // (Email sign-ups make their own row in register(), so they are left alone here.)
+        const provider = (authUser.app_metadata as { provider?: string } | undefined)?.provider;
+        if (!row && provider && provider !== 'email') {
+          const meta = (authUser.user_metadata ?? {}) as Record<string, string | undefined>;
+          const { data: made, error: makeErr } = await supabase.from('users').upsert({
+            id: authUser.id,
+            name: meta.full_name || meta.name || authUser.email?.split('@')[0] || 'Pet parent',
+            email: (authUser.email ?? '').toLowerCase() || null,
+            phone: null, password: '', role: 'owner',
+            image_url: meta.avatar_url || meta.picture || null,
+            approvals: {}, applications: {},
+          }, { onConflict: 'id' }).select('*').maybeSingle();
+          if (makeErr) console.error('Google sign-in profile:', makeErr);
+          row = made ?? null;
+        }
         if (row) {
           const user = toUser(row);
           setCurrentUser(user);

@@ -1,114 +1,51 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Phone, Lock, MapPin, DollarSign, Circle, Zap, ArrowRight, Check } from 'lucide-react';
+import { Eye, EyeOff, Lock, AtSign, ArrowRight, Loader2 } from 'lucide-react';
 import PawFleetLogo from '../components/ui/PawFleetLogo';
 import { useApp } from '../context/AppContext';
 import { Role } from '../types';
 import { supabase } from '../lib/supabase';
+import { signInWithGoogle } from '../lib/oauth';
+import GoogleG from '../components/ui/GoogleG';
 
 const ROLE_ROUTES: Record<Role, string> = { admin: '/admin', walker: '/walker', owner: '/owner', shopowner: '/shopowner', vet: '/vet' };
-const SERIF = "'Source Serif 4', Georgia, 'Times New Roman', serif";
-const PHOTO = '/images/login-walkers.webp';
 
-/* ─── Glass preview cards on the photo (desktop) ─── */
-const glass: React.CSSProperties = {
-  background: 'rgba(255,255,255,0.12)',
-  border: '1px solid rgba(255,255,255,0.22)',
-  backdropFilter: 'blur(14px)',
-  WebkitBackdropFilter: 'blur(14px)',
-  boxShadow: '0 12px 40px rgba(0,0,0,0.25)',
-};
-
-function ActiveWalksCard() {
+/* Biscuits, bones and paws scattered in the background */
+function Bone({ color }: { color: string }) {
   return (
-    <div className="rounded-2xl p-4 w-60 select-none float-a" style={glass}>
-      <div className="flex items-center gap-2 mb-3">
-        <div className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center text-sm">🐾</div>
-        <span className="text-white text-sm font-semibold">Active Walks</span>
-        <span className="ml-auto w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_0_3px_rgba(52,211,153,0.25)]" />
-      </div>
-      <div className="text-3xl font-bold text-white leading-none">3</div>
-      <div className="text-white/70 text-xs mt-1 mb-3">walks in progress right now</div>
-      {[{ name: 'Rex', pct: 75 }, { name: 'Coco', pct: 40 }].map(w => (
-        <div key={w.name} className="flex items-center gap-2 mt-1.5">
-          <div className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[9px]">🐕</div>
-          <div className="flex-1">
-            <div className="flex justify-between text-[11px] text-white/85 mb-0.5"><span>{w.name}</span><span>{w.pct}%</span></div>
-            <div className="h-1 rounded-full bg-white/15 overflow-hidden">
-              <div className="h-full rounded-full bg-emerald-400" style={{ width: `${w.pct}%` }} />
-            </div>
-          </div>
+    <svg viewBox="0 0 64 28" className="w-full h-full" aria-hidden="true">
+      <path fill={color} d="M14 4a7 7 0 0 1 6.6 4.7h22.8A7 7 0 1 1 50 18a7 7 0 1 1-6.6 4.7H20.6A7 7 0 1 1 14 18a7 7 0 1 1 0-14z" />
+    </svg>
+  );
+}
+function Paw({ color }: { color: string }) {
+  return (
+    <svg viewBox="0 0 40 40" className="w-full h-full" aria-hidden="true" fill={color}>
+      <ellipse cx="20" cy="26" rx="9" ry="7.5" /><ellipse cx="8" cy="17" rx="4" ry="5" /><ellipse cx="32" cy="17" rx="4" ry="5" />
+      <ellipse cx="14" cy="8" rx="3.6" ry="4.6" /><ellipse cx="26" cy="8" rx="3.6" ry="4.6" />
+    </svg>
+  );
+}
+function Treats() {
+  const items: { k: 'bone' | 'paw'; x: string; y: string; w: number; r: number; c: string; d: number }[] = [
+    { k: 'bone', x: '6%', y: '9%', w: 56, r: -28, c: '#E9C46A', d: 0 },
+    { k: 'paw', x: '44%', y: '5%', w: 28, r: 18, c: '#B7DCC6', d: 1.2 },
+    { k: 'bone', x: '58%', y: '44%', w: 44, r: 32, c: '#D4A373', d: 0.6 },
+    { k: 'paw', x: '8%', y: '34%', w: 24, r: -12, c: '#CFE7D9', d: 2 },
+    { k: 'bone', x: '84%', y: '88%', w: 52, r: -18, c: '#E9C46A', d: 1.6 },
+    { k: 'paw', x: '4%', y: '92%', w: 30, r: 24, c: '#B7DCC6', d: 0.3 },
+    { k: 'bone', x: '90%', y: '6%', w: 40, r: 50, c: '#D4A373', d: 2.4 },
+  ];
+  return (
+    <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
+      {items.map((t, i) => (
+        <div key={i} className="absolute pf-bob opacity-80" style={{ left: t.x, top: t.y, width: t.w, height: t.k === 'bone' ? t.w * 0.45 : t.w, ['--r' as string]: `${t.r}deg`, animationDelay: `${t.d}s` }}>
+          {t.k === 'bone' ? <Bone color={t.c} /> : <Paw color={t.c} />}
         </div>
       ))}
     </div>
   );
 }
-
-function RevenueCard() {
-  return (
-    <div className="rounded-2xl p-4 w-52 select-none float-b" style={glass}>
-      <div className="flex items-center gap-2 mb-2">
-        <div className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center"><DollarSign className="w-4 h-4 text-white" /></div>
-        <span className="text-white/90 text-xs font-medium">Monthly Revenue</span>
-      </div>
-      <div className="text-2xl font-bold text-white">ZMW 4,500</div>
-      <div className="flex items-center gap-1 mt-0.5">
-        <span className="text-emerald-300 text-xs font-semibold">↑ 18%</span>
-        <span className="text-white/60 text-xs">vs last month</span>
-      </div>
-      <div className="mt-3 flex gap-1 items-end">
-        {[40, 55, 45, 70, 62, 85, 78].map((h, i) => (
-          <div key={i} className="flex-1 rounded-sm bg-white/15 flex items-end" style={{ height: 30 }}>
-            <div className="w-full rounded-sm bg-white/70" style={{ height: `${h}%` }} />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function CompletedCard() {
-  return (
-    <div className="rounded-2xl px-4 py-3 w-64 select-none float-c" style={glass}>
-      <div className="flex items-center gap-3">
-        <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: '#22C55E' }}>
-          <Check className="w-5 h-5 text-white" strokeWidth={3} />
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-white text-sm font-semibold truncate">Rex's walk completed!</p>
-          <p className="text-white/65 text-[11px]">Bwalya · 35 mins · Lusaka</p>
-        </div>
-        <span className="text-white/50 text-[10px]">now</span>
-      </div>
-    </div>
-  );
-}
-
-/* Friendly glass mascot that sits between the cards */
-function Mascot() {
-  return (
-    <svg viewBox="0 0 140 150" className="w-28 drop-shadow-xl" aria-hidden="true">
-      <ellipse cx="38" cy="40" rx="18" ry="28" fill="rgba(255,255,255,0.18)" transform="rotate(-20 38 40)" />
-      <ellipse cx="102" cy="40" rx="18" ry="28" fill="rgba(255,255,255,0.18)" transform="rotate(20 102 40)" />
-      <circle cx="70" cy="64" r="44" fill="rgba(255,255,255,0.20)" stroke="rgba(255,255,255,0.35)" />
-      <circle cx="54" cy="58" r="10" fill="#fff" /><circle cx="86" cy="58" r="10" fill="#fff" />
-      <circle cx="56" cy="60" r="5.5" fill="#0f172a" /><circle cx="88" cy="60" r="5.5" fill="#0f172a" />
-      <circle cx="58" cy="57" r="2" fill="#fff" /><circle cx="90" cy="57" r="2" fill="#fff" />
-      <ellipse cx="70" cy="78" rx="8" ry="5.5" fill="rgba(255,255,255,0.9)" />
-      <path d="M60 86 Q70 95 80 86" stroke="rgba(255,255,255,0.85)" strokeWidth="2.5" strokeLinecap="round" fill="none" />
-      <rect x="48" y="104" width="44" height="9" rx="4.5" fill="#1B4332" />
-      <circle cx="70" cy="108.5" r="4" fill="#52B788" />
-      <rect x="46" y="112" width="48" height="30" rx="14" fill="rgba(255,255,255,0.16)" />
-    </svg>
-  );
-}
-
-const FEATURES = [
-  { icon: MapPin, label: 'GPS Tracking' },
-  { icon: DollarSign, label: 'ZMW Payments' },
-  { icon: Circle, label: 'Role-based Access' },
-  { icon: Zap, label: 'Live Updates' },
-];
 
 /* ─── Main Login Component ─── */
 export default function Login() {
@@ -149,130 +86,112 @@ export default function Login() {
     setResendSent(true);
   };
 
-  const inputWrap = 'relative rounded-xl bg-white border transition-all focus-within:border-[#1B4332] focus-within:shadow-[0_0_0_3px_rgba(27,67,50,0.10)]';
+  const [gError, setGError] = useState('');
+  const [gBusy, setGBusy] = useState(false);
+  const google = async () => {
+    setGError(''); setGBusy(true);
+    const msg = await signInWithGoogle();
+    if (msg) { setGError(msg); setGBusy(false); }
+  };
+
+  const field = 'relative rounded-2xl bg-white border-2 transition-all focus-within:border-[#2B8A50] focus-within:shadow-[0_0_0_4px_rgba(82,183,136,0.18)]';
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row" style={{ background: '#F7F8F6' }}>
+    <div className="min-h-screen relative overflow-hidden" style={{ background: '#EBF5EF' }}>
+      <style>{`
+        @keyframes pf-pop { 0% { opacity: 0; transform: scale(.8) translateY(20px) } 100% { opacity: 1; transform: none } }
+        @keyframes pf-rise { from { opacity: 0; transform: translateY(24px) } to { opacity: 1; transform: none } }
+        @keyframes pf-bob { 0%,100% { transform: translateY(0) rotate(var(--r)) } 50% { transform: translateY(-8px) rotate(var(--r)) } }
+        .pf-pop { animation: pf-pop .7s cubic-bezier(.34,1.56,.64,1) both }
+        .pf-rise { animation: pf-rise .6s ease both }
+        .pf-bob { animation: pf-bob 4s ease-in-out infinite }
+      `}</style>
 
-      {/* ══════════ PHOTO PANEL ══════════ */}
-      <div className="relative overflow-hidden lg:w-[54%] h-[34vh] min-h-[240px] lg:h-auto lg:min-h-screen shrink-0">
-        <img src={PHOTO} alt="" className="absolute inset-0 w-full h-full object-cover" style={{ objectPosition: '62% 30%' }} />
-        {/* dark green wash, strongest on the left where the text sits */}
-        <div className="absolute inset-0" style={{ background: 'linear-gradient(100deg, rgba(10,38,24,0.96) 0%, rgba(15,52,33,0.86) 38%, rgba(20,60,38,0.45) 70%, rgba(20,60,38,0.25) 100%)' }} />
-        <div className="absolute inset-0 lg:hidden" style={{ background: 'linear-gradient(to top, rgba(10,38,24,0.85), transparent 60%)' }} />
+      {/* Scattered treats and paws, like the reference's biscuits */}
+      <Treats />
 
-        <div className="relative z-10 h-full flex flex-col px-6 pt-6 pb-6 lg:px-12 lg:pt-11 lg:pb-8">
-          <PawFleetLogo size={36} showText textWhite />
+      <div className="relative z-10 min-h-screen max-w-6xl mx-auto lg:grid lg:grid-cols-2 lg:items-center lg:gap-10 lg:px-10">
+        {/* ── Hero: Welcome Back + the PawFleet dog ── */}
+        <div className="relative px-6 pt-[max(1.25rem,env(safe-area-inset-top))] lg:pt-0 h-[46vh] min-h-[330px] max-h-[460px] lg:h-[640px] lg:max-h-none">
+          <div className="lg:hidden"><PawFleetLogo size={30} showText /></div>
+          <div className="hidden lg:block absolute top-0 left-0"><PawFleetLogo size={40} showText /></div>
 
-          <div className="mt-auto lg:mt-14">
-            <h1 className="text-white font-bold leading-[1.05] tracking-tight text-[32px] lg:text-[64px]" style={{ fontFamily: SERIF }}>
-              Smarter dog<br />walking, managed.
-            </h1>
-            <p className="text-white/85 text-sm lg:text-xl mt-2 lg:mt-5 max-w-md leading-snug">
-              The unified platform for professional walking businesses in Zambia.
-            </p>
-          </div>
-
-          {/* Glass cards (desktop) */}
-          <div className="hidden lg:block relative flex-1 mt-8 min-h-[330px]">
-            <div className="absolute left-0 top-0"><ActiveWalksCard /></div>
-            <div className="absolute right-0 top-[-12px] xl:right-6"><RevenueCard /></div>
-            <div className="absolute left-[38%] top-[34%] opacity-90"><Mascot /></div>
-            <div className="absolute left-[24%] bottom-2"><CompletedCard /></div>
-          </div>
-
-          <div className="hidden lg:flex flex-wrap gap-2 mt-6">
-            {FEATURES.map(({ icon: Icon, label }) => (
-              <span key={label} className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] text-white/90 border border-white/25 bg-white/5 backdrop-blur-sm">
-                <Icon className="w-3.5 h-3.5 text-emerald-300" /> {label}
-              </span>
-            ))}
-          </div>
-          <div className="hidden lg:flex items-center justify-between mt-5">
-            <p className="text-white/60 text-sm">© 2025 PawFleet</p>
-            <div className="flex items-center gap-2">
-              <div className="flex -space-x-2">
-                {['🧑🏿', '👩🏾', '🧑🏽', '👩🏿'].map((e, i) => (
-                  <div key={i} className="w-7 h-7 rounded-full bg-white/15 border border-white/30 flex items-center justify-center text-sm">{e}</div>
-                ))}
-              </div>
-              <span className="text-white/70 text-sm">Trusted by 200+ owners</span>
+          {/* Dog in a circle */}
+          <div className="absolute right-[-36px] top-[52px] lg:right-auto lg:left-[18%] lg:top-[90px] pf-pop" style={{ animationDelay: '.1s' }}>
+            <div className="relative w-[250px] h-[250px] lg:w-[400px] lg:h-[400px]">
+              <div className="absolute inset-0 rounded-full" style={{ background: 'radial-gradient(circle at 35% 30%, #74C69D, #2B8A50 70%)' }} />
+              <div className="absolute -inset-3 rounded-full border-[3px] border-dashed border-[#52B788]/45" />
+              <img src="/landing/quarter.webp" alt="PawFleet dog" draggable={false}
+                className="absolute left-1/2 bottom-[-6%] -translate-x-1/2 w-[92%] h-auto drop-shadow-[0_18px_24px_rgba(27,67,50,0.35)] select-none" />
             </div>
+          </div>
+
+          {/* Title */}
+          <div className="absolute left-6 bottom-6 lg:left-0 lg:bottom-10 pf-rise" style={{ animationDelay: '.25s' }}>
+            <p className="text-[30px] lg:text-[46px] font-black leading-none" style={{ color: '#2B8A50' }}>Welcome</p>
+            <p className="text-[76px] lg:text-[120px] font-black leading-[0.9] tracking-tight" style={{ color: '#1B4332', textShadow: '0 4px 0 rgba(255,255,255,0.6)' }}>Back</p>
           </div>
         </div>
-      </div>
 
-      {/* ══════════ FORM PANEL ══════════ */}
-      <div className="flex-1 flex items-start lg:items-center justify-center px-6 py-8 lg:px-16 -mt-5 lg:mt-0 relative z-10 rounded-t-[28px] lg:rounded-none" style={{ background: '#F7F8F6' }}>
-        <div className="w-full max-w-[430px]">
-          <div className="hidden lg:block mb-14"><PawFleetLogo size={46} showText /></div>
+        {/* ── Login card ── */}
+        <div className="px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] lg:px-0 pf-rise" style={{ animationDelay: '.35s' }}>
+          <div className="bg-white rounded-[28px] p-6 lg:p-9 shadow-[0_20px_60px_rgba(27,67,50,0.15)] max-w-[440px] mx-auto">
+            <h2 className="text-2xl font-extrabold" style={{ color: '#1B4332' }}>Login</h2>
+            <p className="text-sm text-ink-muted mt-0.5">Good to see you and your pets again.</p>
 
-          <h2 className="text-[30px] lg:text-[40px] font-extrabold tracking-tight leading-tight" style={{ color: '#13301F' }}>Welcome back</h2>
-          <p className="mt-1.5 text-[15px] lg:text-lg" style={{ color: '#2F3B33' }}>Sign in to your workspace to continue</p>
-
-          <form onSubmit={handleSubmit} className="mt-7 lg:mt-9 space-y-5">
-            <div>
-              <label htmlFor="pf-id" className="block text-[15px] lg:text-[17px] mb-2" style={{ color: '#1F2A23' }}>Phone or Email</label>
-              <div className={inputWrap} style={{ borderColor: '#D9CBA8' }}>
-                <Phone className="absolute left-4 top-1/2 -translate-y-1/2 w-[18px] h-[18px]" style={{ color: '#3F4A43' }} />
+            <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
+              <div className={field} style={{ borderColor: '#CFE7D9' }}>
+                <AtSign className="absolute left-4 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-[#52B788]" />
                 <input id="pf-id" type="text" value={identifier} onChange={e => setIdentifier(e.target.value)}
-                  placeholder="0977 000 001 or email" required autoComplete="username"
-                  className="w-full h-[52px] pl-12 pr-4 rounded-xl bg-transparent text-[15px] lg:text-[17px] text-ink placeholder:text-gray-400 focus:outline-none" />
+                  placeholder="Email or phone number" required autoComplete="username" aria-label="Email or phone number"
+                  className="w-full h-[52px] pl-12 pr-4 rounded-2xl bg-transparent text-[15px] text-ink placeholder:text-gray-400 focus:outline-none" />
               </div>
-            </div>
-
-            <div>
-              <label htmlFor="pf-pw" className="block text-[15px] lg:text-[17px] mb-2" style={{ color: '#1F2A23' }}>Password</label>
-              <div className={inputWrap} style={{ borderColor: '#D9CBA8' }}>
-                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-[18px] h-[18px]" style={{ color: '#3F4A43' }} />
+              <div className={field} style={{ borderColor: '#CFE7D9' }}>
+                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-[#52B788]" />
                 <input id="pf-pw" type={showPw ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)}
-                  placeholder="••••••••" required autoComplete="current-password"
-                  className="w-full h-[52px] pl-12 pr-12 rounded-xl bg-transparent text-[15px] lg:text-[17px] text-ink placeholder:text-gray-400 focus:outline-none" />
+                  placeholder="Password" required autoComplete="current-password" aria-label="Password"
+                  className="w-full h-[52px] pl-12 pr-28 rounded-2xl bg-transparent text-[15px] text-ink placeholder:text-gray-400 focus:outline-none" />
                 <button type="button" onClick={() => setShowPw(!showPw)} aria-label={showPw ? 'Hide password' : 'Show password'}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 focus:outline-none" style={{ color: '#3F4A43' }}>
+                  className="absolute right-[76px] top-1/2 -translate-y-1/2 text-gray-400 hover:text-ink">
                   {showPw ? <EyeOff className="w-[18px] h-[18px]" /> : <Eye className="w-[18px] h-[18px]" />}
                 </button>
+                <Link to="/forgot-password" className="absolute right-4 top-1/2 -translate-y-1/2 text-[13px] font-bold" style={{ color: '#1B4332' }}>Forgot?</Link>
               </div>
-              <Link to="/forgot-password" className="block text-right text-[14px] lg:text-[15px] mt-2.5 hover:underline" style={{ color: '#1F2A23' }}>
-                Forgot password?
-              </Link>
+
+              {error && (
+                <div className="flex flex-col gap-2 px-4 py-3 bg-red-50 border border-red-100 rounded-2xl text-sm text-red-700">
+                  <div className="flex items-start gap-2.5"><span className="shrink-0">⚠️</span>{error}</div>
+                  {resendEmail && !resendSent && (
+                    <button type="button" onClick={handleResend} className="self-start text-xs font-semibold text-red-600 underline underline-offset-2">Resend confirmation email →</button>
+                  )}
+                  {resendSent && <p className="text-xs text-green-700 font-medium">Confirmation email sent! Check your inbox.</p>}
+                </div>
+              )}
+
+              <button type="submit" disabled={loading}
+                className="w-full h-[54px] rounded-2xl text-white text-[16px] font-bold flex items-center justify-center gap-2 transition-all hover:brightness-110 active:scale-[0.99] disabled:opacity-60"
+                style={{ background: 'linear-gradient(135deg,#1B4332,#2B8A50)', boxShadow: '0 10px 24px rgba(27,67,50,0.28)' }}>
+                {loading ? (<><Loader2 className="w-4 h-4 animate-spin" /> Signing in…</>) : (<>Sign in <ArrowRight className="w-[18px] h-[18px]" /></>)}
+              </button>
+            </form>
+
+            <div className="flex items-center gap-3 my-5">
+              <span className="flex-1 h-px bg-[#E3EFE8]" />
+              <span className="text-[12px] font-bold" style={{ color: '#B7791F' }}>Or continue with</span>
+              <span className="flex-1 h-px bg-[#E3EFE8]" />
             </div>
-
-            {error && (
-              <div className="flex flex-col gap-2 px-4 py-3 bg-red-50 border border-red-100 rounded-xl text-sm text-red-700">
-                <div className="flex items-start gap-2.5"><span className="shrink-0">⚠️</span>{error}</div>
-                {resendEmail && !resendSent && (
-                  <button type="button" onClick={handleResend} className="self-start text-xs font-semibold text-red-600 underline underline-offset-2">
-                    Resend confirmation email →
-                  </button>
-                )}
-                {resendSent && <p className="text-xs text-green-700 font-medium">Confirmation email sent! Check your inbox.</p>}
-              </div>
-            )}
-
-            <button type="submit" disabled={loading}
-              className="w-full h-[54px] rounded-xl text-white text-[16px] lg:text-[17px] font-medium flex items-center justify-center gap-2 transition-all hover:brightness-110 active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed"
-              style={{ background: '#1B6B45', boxShadow: '0 8px 22px rgba(27,107,69,0.25)' }}>
-              {loading ? (
-                <>
-                  <svg className="animate-spin w-4 h-4" viewBox="0 0 24 24" fill="none">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-                  </svg>
-                  Signing in…
-                </>
-              ) : (<>Sign In <ArrowRight className="w-[18px] h-[18px]" /></>)}
+            <button type="button" onClick={google} disabled={gBusy}
+              className="w-full h-[52px] rounded-2xl bg-white border-2 border-[#E5E7EB] flex items-center justify-center gap-3 text-[15px] font-bold text-ink hover:bg-gray-50 active:scale-[0.99] shadow-sm disabled:opacity-60">
+              {gBusy ? <Loader2 className="w-5 h-5 animate-spin" /> : <GoogleG />} Continue with Google
             </button>
-          </form>
+            {gError && <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-3">{gError}</p>}
 
-          <p className="mt-8 lg:mt-10 text-center text-[15px] lg:text-[17px]" style={{ color: '#1F2A23' }}>
-            New to PawFleet?{' '}
-            <Link to="/register" className="font-medium hover:underline inline-flex items-center gap-1">Create an account <ArrowRight className="w-4 h-4" /></Link>
-          </p>
-
-          <p className="text-center text-[13px] mt-8 leading-relaxed" style={{ color: '#2F3B33' }}>
-            © 2025 PawFleet • Built for Zambia 🇿🇲<br />Made by Pegasus AI
-          </p>
+            <p className="mt-6 text-center text-[14px] text-ink-muted">
+              New to PawFleet?{' '}
+              <Link to="/register" className="font-extrabold" style={{ color: '#2B8A50' }}>Register</Link>
+            </p>
+          </div>
+          <p className="text-center text-[11px] mt-5" style={{ color: '#5A8A70' }}>© {new Date().getFullYear()} PawFleet • Built for Zambia 🇿🇲</p>
         </div>
       </div>
     </div>

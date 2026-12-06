@@ -158,6 +158,16 @@ See `docs/REALIGNMENT.md` for the diagnosis, system map and two-phone test.
 - New journal types `memory` (title + photo in `pet-images/journal/<id>.jpg`), `behaviour` (`details` jsonb, **one per dog per day**: saving again updates that day's row) and `voice` (audio in bucket `journal-audio/<owner>/<id>.webm|m4a`, `audio_url`). Recorder: `src/lib/voiceMemo.ts` + `components/pets/VoiceMemoSheet.tsx`; Android needs `RECORD_AUDIO` in the manifest.
 - Journal calendar `components/pets/JournalCalendar.tsx` replaces the week strip: dots per entry type, mood emoji, and anything added while a past day is selected is saved on that day (`created_at` = that day, noon). `20261203_journal_memories.sql` adds `title`, `photo_url`, `details` and widens the type check.
 
+## Vet calendar, clinic prices, chat fit (2026-12-06)
+- Vet booking is a **request** (status `pending`); the clinic accepts (`assigned`), suggests another time (`PROPOSED:<iso>|` tag, owner accepts/picks another/cancels in `components/vet/VetProposals.tsx` on Home + Schedule) or declines (`cancelled` + `DECLINED:` line). Notification type `vet_update`.
+- Clinic hours in `users.pricing.vetHours` (`src/lib/vetSchedule.ts`, editor `components/vet/VetHoursCard.tsx`). Owners pick only free slots (`components/vet/VetSlotPicker.tsx`); taken times come from RPC `pf_vet_busy` (never says who booked). Missing RPC = every slot looks free.
+- Vet calendar: `pages/vet/Schedule.tsx` (month grid, confirmed teal / requests amber). Vet "My Services" `/vet/services` = prices + sedation fee + hours. Vets also get Shop, Adopt a Pet (can list pets) and Community.
+- Owners see no prices until a clinic is chosen; total = services x pets + that clinic's sedation fee (if aggressive) + walker transport `transportQuote()` (K20 + K6/road-km, return trip, min K60; road = straight x 1.3). Clinic scan cached 24 h (`pf_vet_scan:`).
+- Known gap: vet bookings with transport set walker_id = the vet, so walkers may not see the transport job.
+- Chat screens use `100dvh` + safe-area padding; background picker `components/chat/ChatBackground.tsx` (per chat, localStorage).
+- Admin Vets & Shops: location via `PinDropPicker` (no embedded map), "View map" of all partners.
+- Lenco returns `401 No IP Address has been whitelisted`: owner is asking Lenco to turn the IP whitelist off (Vercel has no fixed IPs).
+
 ## Pending / Known Issues
 - [ ] iOS: needs a Mac + an **active** Apple Developer account ($99/yr) before `npx cap add ios` + Xcode work can start
 - [ ] WhatsApp OTP: needs the owner to set up a WhatsApp Business API account first
@@ -186,6 +196,7 @@ Source of truth is `supabase/migrations/*.sql`, run manually in the Supabase SQL
 - `20261202_walk_payments.sql` — walks.paid_at / payment_method / payment_reference (prepaid plans)
 - `20261203_journal_memories.sql` — health_journal title / photo_url / details, memory + behaviour types
 - `20261203_journal_voice.sql` — voice type, audio_url, update policy, journal-audio bucket
+- `20261206_vet_calendar.sql` — `pf_vet_busy` RPC, vets may list pets on Adopt a Pet
 
 When adding a new one: write the file, tell the owner the exact SQL to paste into the SQL Editor, and don't assume it's applied until they confirm (there's no automated way to run it from here).
 

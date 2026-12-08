@@ -262,3 +262,7 @@ commit;
 -- Check afterwards:
 --   select tablename, policyname, cmd, roles from pg_policies where schemaname = 'public'
 --     and tablename in ('walks','payments','notifications','walker_stats','dogs','health_logs','community_posts','users') order by 1, 3;
+
+-- Follow-up (run separately 2026-12-09): Supabase grants new functions to anon by default, not through
+-- "public", so the revoke above did not cover logged-out visitors.
+revoke execute on function public.pf_people(), public.pf_me(), public.pf_provider_ratings() from anon;

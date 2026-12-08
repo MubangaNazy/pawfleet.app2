@@ -13,11 +13,23 @@ const PRIVACY: Section[] = [
       'Pet information: dog names, breeds, ages, and any notes you add to dog profiles.',
       'Payment information: mobile money phone numbers used to initiate payments. We do not store card numbers or PIN codes.',
       'Usage data: pages visited and actions taken within the app, used only to improve the service.',
+      'Pet journal entries, memory photos and voice memos you add, and heat or pregnancy dates if you choose to log them.',
+      'Chat messages and photos, booking details (including vet appointments), adoption listings and community posts you create.',
+    ],
+  },
+  {
+    id: 'google',
+    title: '2. Information from Google Sign-In',
+    body: [
+      'If you sign in with Google we receive only your name, email address and profile picture. We never receive your Google password and do not access your Gmail, contacts, calendar or Drive.',
+      'We use them to create your account, sign you in, show your name and picture to the people you book, and email you about your account and bookings. We do not sell them or use them for advertising.',
+      'Deleting your PawFleet account removes them. You can also remove PawFleet’s access at myaccount.google.com/permissions.',
+      'PawFleet’s use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.',
     ],
   },
   {
     id: 'use',
-    title: '2. How We Use Your Information',
+    title: '3. How We Use Your Information',
     body: [
       'To match dog owners with available walkers in Lusaka.',
       'To enable real-time walk tracking between owners and walkers.',
@@ -28,18 +40,18 @@ const PRIVACY: Section[] = [
   },
   {
     id: 'share',
-    title: '3. Information Sharing',
+    title: '4. Information Sharing',
     body: [
       'We do not sell your personal information to third parties.',
       'Walker name and profile photo are visible to owners who book a walk, and vice versa.',
       'Payment amounts are visible to the admin for reconciliation purposes.',
-      'We use the following third-party processors, all bound by their own privacy policies: Supabase (database, supabase.com), Lenco (mobile payments, lenco.co), Sentry (error monitoring, sentry.io), PostHog (analytics, posthog.com), Resend (receipt emails, resend.com), and Firebase (push notifications, firebase.google.com).',
+      'We use the following third-party processors, all bound by their own privacy policies: Supabase (database, supabase.com), Lenco (mobile payments, lenco.co), Sentry (error monitoring, sentry.io), PostHog (analytics, posthog.com), Resend (emails, resend.com), Firebase (push notifications, firebase.google.com), Vercel (hosting), Anthropic (AI Pet Health Assistant answers; your question and the pet details needed to answer it), and OpenStreetMap / OpenFreeMap (maps and address search).',
       'Some of these services store data on servers outside Zambia (primarily the United States), as disclosed under Zambia\'s Data Protection Act 2021, Part VII. These transfers are necessary to deliver the service to you (contractual basis) and are protected by standard data processing agreements each provider maintains with their users. You may withdraw consent for non-essential data processing at any time by contacting us at pawfleetapp@gmail.com.',
     ],
   },
   {
     id: 'security',
-    title: '4. Data Security',
+    title: '5. Data Security',
     body: [
       'All data is transmitted over HTTPS.',
       'Passwords are stored using industry-standard hashing via Supabase Auth — we never store plain-text passwords.',
@@ -49,7 +61,7 @@ const PRIVACY: Section[] = [
   },
   {
     id: 'retention',
-    title: '5. Data Retention',
+    title: '6. Data Retention',
     body: [
       'Account data is retained for as long as your account is active.',
       'Completed walks and payments are kept as anonymous records (names, addresses, notes and routes removed) so that earnings and financial records stay correct.',
@@ -59,7 +71,7 @@ const PRIVACY: Section[] = [
   },
   {
     id: 'rights',
-    title: '6. Your Rights',
+    title: '7. Your Rights',
     body: [
       'You have the right to access, correct, or delete the personal information we hold about you.',
       'You may withdraw consent for location tracking by ending the active walk session.',
@@ -68,17 +80,17 @@ const PRIVACY: Section[] = [
   },
   {
     id: 'contact',
-    title: '7. Contact',
+    title: '8. Contact',
     body: [
       'PawFleet is operated in Lusaka, Zambia.',
       'For any privacy concerns: pawfleetapp@gmail.com',
       'Phone / WhatsApp: +260 574 800 304',
-      'This policy was last updated on 4 July 2026.',
+      'This policy was last updated on 8 December 2026. The full version is at www.pawfleetapp.com/privacy-policy.',
     ],
   },
   {
     id: 'safety',
-    title: '8. Report a Safety Issue',
+    title: '9. Report a Safety Issue',
     body: [
       'Your safety and the safety of your pet is our top priority.',
       'If you experience or witness any unsafe behaviour — including aggressive animals, walker misconduct, or any incident during a walk — please report it immediately.',

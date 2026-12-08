@@ -9,6 +9,10 @@
       "destination": "https://tqoordnjsigllzjzkqxb.supabase.co/:path*"
     },
     {
+      "source": "/privacy-policy",
+      "destination": "/privacy-policy.html"
+    },
+    {
       "source": "/((?!assets/|api/|sb/).*)",
       "destination": "/index.html"
     }

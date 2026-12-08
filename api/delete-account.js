@@ -109,6 +109,19 @@ export default async function handler(req, res) {
     await soft('profile photos', () => rm('avatars', ['jpg', 'jpeg', 'png', 'webp'].flatMap(e => [`${uid}.${e}`, `nrc/${uid}.${e}`])));
     if (dogIds.length) await soft('pet photos', () => rm('pet-images', dogIds.map(id => `${id}.jpg`)));
 
+    // 4b. Pet journal (entries, memory photos, voice memos), heat/pregnancy records, adoption listings, AI usage.
+    const journal = await getJson(`health_journal?owner_id=eq.${uid}&select=id`).catch(() => []);
+    const entryIds = (journal || []).map(j => j.id);
+    if (entryIds.length) {
+      await soft('journal photos', () => rm('pet-images', entryIds.map(id => `journal/${id}.jpg`)));
+      await soft('voice memos', () => rm('journal-audio', entryIds.flatMap(id => ['webm', 'm4a', 'mp4', 'ogg'].map(e => `${uid}/${id}.${e}`))));
+    }
+    await soft('pet journal', () => del(`health_journal?owner_id=eq.${uid}`));
+    await soft('journal share links', () => del(`health_journal_shares?owner_id=eq.${uid}`));
+    await soft('heat and pregnancy records', () => del(`dog_cycle_events?owner_id=eq.${uid}`));
+    await soft('adoption listings', () => del(`adoption_listings?lister_id=eq.${uid}`));
+    await soft('AI usage', () => del(`ai_usage?user_id=eq.${uid}`));
+
     // 5. The profile row itself stays (bookings point at it) but holds nothing about the person.
     const wipe = {
       name: 'Deleted user', email: null, phone: `deleted-${uid}`, password: '', image_url: null,

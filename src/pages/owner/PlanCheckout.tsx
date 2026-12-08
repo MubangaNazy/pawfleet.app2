@@ -29,7 +29,7 @@ export default function PlanCheckout() {
   const { planId } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { currentUser, data, createWalkAsync, updateWalk } = useApp();
+  const { currentUser, data, createWalkAsync, updateWalk, refreshData } = useApp();
   const plan = getPlan(planId);
 
   const myDogs = data.dogs.filter(d => d.ownerId === currentUser?.id);
@@ -329,7 +329,7 @@ export default function PlanCheckout() {
       {showPay && group && currentUser && (
         <PaymentModal amount={group.amount} kind="plan" refId={group.id}
           description={`${plan.title} · ${opt?.label} · ${dogNames}`} customerName={currentUser.name} customerPhone={currentUser.phone}
-          onConfirm={() => { setShowPay(false); group.walkIds.forEach(w => updateWalk(w, { paidAt: new Date().toISOString(), paymentMethod: 'mobile_money' })); setDone('paid'); }}
+          onConfirm={() => { setShowPay(false); refreshData(); /* paid is recorded by the server */ setDone('paid'); }}
           onClose={() => { setShowPay(false); setDecide(true); }} />
       )}
       {decide && group && (

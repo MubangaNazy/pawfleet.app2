@@ -62,6 +62,33 @@ const toUser = (r: any): User => ({
   trialEndsAt: r.trial_ends_at ?? undefined,
 });
 
+// People and your own profile come from database functions that leave out private fields (email, ID,
+// phone unless you share a booking) — 20261209_per_person_access.sql. Until that file has been run the
+// functions don't exist, so fall back to reading the table directly.
+async function fetchPeople(): Promise<{ data: any[] | null; error: any }> {
+  const r = await supabase.rpc('pf_people');
+  if (!r.error) return { data: (r.data as any[]) ?? [], error: null };
+  const t = await supabase.from('users').select('*').order('created_at');
+  return { data: t.data, error: t.error };
+}
+async function fetchOwnRow(id: string): Promise<any | null> {
+  const r = await supabase.rpc('pf_me');
+  if (!r.error && r.data) return r.data;
+  const t = await supabase.from('users').select('*').eq('id', id).maybeSingle();
+  return t.data ?? null;
+}
+/** Realtime user updates may leave out private columns: keep what we already know for anything missing. */
+function mergeUser(prev: User, row: any): User {
+  const next = toUser(row);
+  const out: any = { ...prev };
+  for (const [k, v] of Object.entries(next)) {
+    if (v === undefined || v === null) continue;
+    if (k === 'imageUrl' && !v) continue;
+    out[k] = v;
+  }
+  return out as User;
+}
+
 const toNotification = (r: any): AppNotification => ({
   id: r.id, userId: r.user_id, type: r.type,
   title: r.title, body: r.body, data: r.data ?? undefined,
@@ -291,7 +318,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let retried = false;
     const attempt = async () => {
       const fetchAll = Promise.all([
-        supabase.from('users').select('*').order('created_at'),
+        fetchPeople(),
         supabase.from('dogs').select('*, health_logs(*)').order('created_at'),
         supabase.from('walks').select('*').order('created_at', { ascending: false }),
         supabase.from('payments').select('*').order('created_at', { ascending: false }),
@@ -372,7 +399,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!session?.user) return;
       const stored = localStorage.getItem('pawfleet_user');
       if (!stored) {
-        const { data: row } = await supabase.from('users').select('*').eq('id', session.user.id).maybeSingle();
+        const row = await fetchOwnRow(session.user.id);
         if (row) {
           const user = toUser(row);
           setCurrentUser(user);
@@ -390,22 +417,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // PawFleet"). The profile work therefore runs just after the callback returns (setTimeout 0).
     const handleSignedIn = async (authUser: AuthUser) => {
         loadData();
-        let { data: row } = await supabase.from('users').select('*').eq('id', authUser.id).maybeSingle();
+        let row = await fetchOwnRow(authUser.id);
         // First Google sign-in: no profile yet, so make an owner account from the Google name and photo.
         // (Email sign-ups make their own row in register(), so they are left alone here.)
         const provider = (authUser.app_metadata as { provider?: string } | undefined)?.provider;
         if (!row && provider && provider !== 'email') {
           const meta = (authUser.user_metadata ?? {}) as Record<string, string | undefined>;
-          const { data: made, error: makeErr } = await supabase.from('users').upsert({
+          const { error: makeErr } = await supabase.from('users').upsert({
             id: authUser.id,
             name: meta.full_name || meta.name || authUser.email?.split('@')[0] || 'Pet parent',
             email: (authUser.email ?? '').toLowerCase() || null,
             phone: null, password: '', role: 'owner',
             image_url: meta.avatar_url || meta.picture || null,
             approvals: {}, applications: {},
-          }, { onConflict: 'id' }).select('*').maybeSingle();
+          }, { onConflict: 'id' });
           if (makeErr) console.error('Google sign-in profile:', makeErr);
-          row = made ?? null;
+          row = makeErr ? null : await fetchOwnRow(authUser.id);
         }
         if (row) {
           const user = toUser(row);
@@ -429,6 +456,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // ── Realtime subscriptions ───────────────────────────────
   useEffect(() => {
+    // When someone takes one of my bookings, their phone number becomes visible to me (pf_people): re-read people.
+    let peopleTimer: ReturnType<typeof setTimeout> | null = null;
+    const refreshPeopleSoon = () => {
+      if (peopleTimer) clearTimeout(peopleTimer);
+      peopleTimer = setTimeout(async () => {
+        const r = await fetchPeople();
+        if (!r.error && r.data) setData(prev => ({ ...prev, users: mergeUserImages(r.data!.map(toUser)) }));
+      }, 1500);
+    };
     const channel = supabase.channel('pawfleet-live')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'walks' }, (p) =>
         setData(prev => prev.walks.some(w => w.id === p.new.id)
@@ -437,6 +473,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       )
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'walks' }, (p) => {
         if (!p.new?.id) return;
+        if (p.new.status === 'assigned' && p.new.owner_id && p.new.owner_id === currentUserRef.current?.id) refreshPeopleSoon();
         setData(prev => ({
           ...prev,
           walks: prev.walks.map(w => {
@@ -503,18 +540,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'users' }, (p) =>
         setData(prev => ({
           ...prev,
-          users: prev.users.map(u => {
-            if (u.id !== p.new.id) return u;
-            const updated = toUser(p.new);
-            // Supabase Realtime strips large fields (>1 MB limit), so image_url
-            // can come back null even when the DB row has a valid value.
-            // Preserve the current imageUrl if the Realtime payload lost it.
-            return { ...updated, imageUrl: updated.imageUrl || u.imageUrl };
-          }),
+          // Realtime may strip large fields (image_url) and private columns: merge over what we have.
+          users: prev.users.map(u => u.id !== p.new.id ? u : mergeUser(u, p.new)),
         }))
       )
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => { if (peopleTimer) clearTimeout(peopleTimer); supabase.removeChannel(channel); };
   }, []);
 
   // ── Notifications ────────────────────────────────────────
@@ -675,7 +706,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         if (!user) {
           // Try fetching from DB
-          const { data: row } = await supabase.from('users').select('*').eq('id', authData.user!.id).maybeSingle();
+          const row = await fetchOwnRow(authData.user!.id);
           if (row) {
             user = toUser(row);
             setData(prev => ({ ...prev, users: [...prev.users.filter(u => u.id !== row.id), user!] }));
@@ -1248,7 +1279,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       .eq('id', walkId).or(`walker_id.is.null,walker_id.eq.${walkerId}`).select('id')
       .then(({ data: rows, error }) => {
         if (error) console.error('assignWalker:', error);
-        else if (!rows?.length) loadData(); // lost the race: reload the truth
+        else loadData(); // lost the race: reload the truth; won it: the owner's phone is now visible to me
       });
     const dog = walk ? data.dogs.find(d => d.id === walk.dogId) : null;
     // Notify walker

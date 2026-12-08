@@ -15,12 +15,14 @@ import { isValidCoord } from '../../lib/geo';
 import { reverseGeocode, searchAddressSuggestions, type AddressSuggestion } from '../../lib/geocode';
 import { LOOP_DIRECTIONS, loopBearing, planLoopRoute, type PlannedRoute } from '../../lib/routing';
 import type { WalkerPricing } from '../../types';
+import { useProviderRatings } from '../../lib/providerRatings';
 
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const DURATIONS = [20, 30, 40, 60];
 
 export default function OwnerRequestWalk() {
   const { data, currentUser, createWalkAsync } = useApp();
+  const providerRating = useProviderRatings(data.walks);
   const live = useWalkersLive(currentUser?.id);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -821,12 +823,9 @@ export default function OwnerRequestWalk() {
                     { id: 'ten_walks', icon: '🏆', minWalks: 10 },
                     { id: 'twenty_five_walks', icon: '🥇', minWalks: 25 },
                   ];
-                  const completedWalks = data.walks.filter(w => w.walkerId === walker.id && w.status === 'completed');
-                  const completedCount = completedWalks.length;
-                  const ratedWalks = completedWalks.filter(w => w.rating != null);
-                  const avgRating = ratedWalks.length > 0
-                    ? (ratedWalks.reduce((s, w) => s + (w.rating ?? 0), 0) / ratedWalks.length).toFixed(1)
-                    : null;
+                  const pr = providerRating(walker.id);
+                  const completedCount = pr.completed;
+                  const avgRating = pr.avg != null ? pr.avg.toFixed(1) : null;
                   const earnedBadges  = BADGE_DEFS.filter(b => completedCount >= b.minWalks);
 
                   return (

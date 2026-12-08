@@ -22,7 +22,7 @@ const todayStr = () => new Date().toISOString().slice(0, 10);
 const SEDATION_FEE = 180;
 
 export default function HomeGrooming() {
-  const { currentUser, data, createWalkAsync, updateWalk } = useApp();
+  const { currentUser, data, createWalkAsync, updateWalk, refreshData } = useApp();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const live = useWalkersLive(currentUser?.id);
@@ -602,7 +602,7 @@ export default function HomeGrooming() {
           onConfirm={() => {
             setShowPay(false);
             setPaid(true);
-            planGroup.walkIds.forEach(id => updateWalk(id, { paidAt: new Date().toISOString(), paymentMethod: 'mobile_money' }));
+            refreshData(); // the server marked the visits paid (api/payments.js); owners can't set that themselves
             setSubmitted(true);
           }}
           onClose={() => { setShowPay(false); setPayDecision(true); }}

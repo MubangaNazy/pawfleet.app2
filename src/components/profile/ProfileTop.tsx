@@ -6,6 +6,7 @@ import { useMyLocation } from '../../hooks/useMyLocation';
 import { haversineKm } from '../../lib/geo';
 import { isGroomer } from '../../lib/providers';
 import type { User } from '../../types';
+import { useProviderRatings } from '../../lib/providerRatings';
 
 const DARK = '#1B4332';
 
@@ -15,6 +16,7 @@ const DARK = '#1B4332';
  */
 export default function ProfileTop({ onEdit }: { onEdit: () => void }) {
   const { currentUser, data } = useApp();
+  const providerRating = useProviderRatings(data.walks);
   const navigate = useNavigate();
   const loc = useMyLocation(true);
   const pets = data.dogs.filter(d => d.ownerId === currentUser?.id);
@@ -28,16 +30,13 @@ export default function ProfileTop({ onEdit }: { onEdit: () => void }) {
     });
     const nearest = (list: User[]) => list.map(withKm).sort((a, b) => (a.km ?? 1e9) - (b.km ?? 1e9))[0];
     const out: { kind: 'vet' | 'groom'; u: User; km: number | null; rating: number | null }[] = [];
-    const ratingOf = (id: string) => {
-      const r = data.walks.filter(w => w.walkerId === id && w.rating).map(w => w.rating!);
-      return r.length ? Math.round((r.reduce((a, b) => a + b, 0) / r.length) * 10) / 10 : null;
-    };
+    const ratingOf = (id: string) => providerRating(id).avg;
     const vet = nearest(data.users.filter(u => u.role === 'vet'));
     if (vet) out.push({ kind: 'vet', ...vet, rating: ratingOf(vet.u.id) });
     const groom = nearest(data.users.filter(u => isGroomer(u)));
     if (groom) out.push({ kind: 'groom', ...groom, rating: ratingOf(groom.u.id) });
     return out;
-  }, [data.users, data.walks, loc.pos]);
+  }, [data.users, data.walks, loc.pos, providerRating]);
 
   const SERVICES = {
     vet: [

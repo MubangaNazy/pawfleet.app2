@@ -113,7 +113,7 @@ export default function WalkerWalkDetail() {
       const loc = await getGPS();
       startWalk(walkId!, loc);
       await new Promise(r => setTimeout(r, 400));
-      navigate(`/walker/live/${walkId}`);
+      navigate(isVetTrip(walk!) ? `/walker/nav/${walkId}` : `/walker/live/${walkId}`);
     } finally {
       setStarting(false);
     }
@@ -426,7 +426,7 @@ export default function WalkerWalkDetail() {
                             style={{ background: 'linear-gradient(135deg, #1B4332, #2B8A50)' }}
                           >
                             <Navigation className="w-5 h-5" />
-                            Navigate to Pickup
+                            {isVetTrip(walk) ? 'Start vet trip: pickup → clinic → home' : 'Navigate to Pickup'}
                           </button>
                         )}
 

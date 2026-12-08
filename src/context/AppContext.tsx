@@ -1144,8 +1144,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const dog = walk ? data.dogs.find(d => d.id === walk.dogId) : null;
     if (walk?.ownerId) {
       sendNotification(walk.ownerId, 'walk_started',
-        'Walk Started 🐾',
-        `Your walker has started walking ${dog?.name || 'your dog'}. Track live on the map.`,
+        isVetTrip(walk) ? 'Picked up for the vet 🏥' : 'Walk Started 🐾',
+        isVetTrip(walk)
+          ? `Your walker picked up ${dog?.name || 'your pet'} and is heading to the clinic. Track live on the map.`
+          : `Your walker has started walking ${dog?.name || 'your dog'}. Track live on the map.`,
         { walkId }
       );
     }

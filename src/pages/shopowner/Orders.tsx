@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { format } from 'date-fns';
 import {
@@ -324,6 +324,13 @@ export default function ShopOwnerOrders() {
                   {/* Status action buttons */}
                   <div className="px-4 pb-4 space-y-2">
                     <p className="text-[10px] font-bold text-ink-muted uppercase tracking-wider mb-2">Actions</p>
+                    {status !== 'delivered' && deliveryAddr && (
+                      <Link to={`/shopowner/deliver/${order.id}`}
+                        className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold text-white active:scale-95"
+                        style={{ background: 'linear-gradient(135deg, #B45309, #F59E0B)' }}>
+                        <MapPin className="w-4 h-4" /> Navigate to customer
+                      </Link>
+                    )}
                     <div className="flex gap-2">
                       {status === 'pending' && (
                         <button

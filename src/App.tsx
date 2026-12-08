@@ -79,6 +79,7 @@ const ShopOwnerOrders        = lazy(() => import('./pages/shopowner/Orders'));
 const ShopOwnerNotifications = lazy(() => import('./pages/shopowner/Notifications'));
 const ShopOwnerProfile       = lazy(() => import('./pages/shopowner/Profile'));
 const ShopOwnerAnalytics     = lazy(() => import('./pages/shopowner/Analytics'));
+const ShopDeliveryNav        = lazy(() => import('./pages/shopowner/DeliveryNav'));
 
 const VetDashboard          = lazy(() => import('./pages/vet/Dashboard'));
 const VetAppointments       = lazy(() => import('./pages/vet/Appointments'));
@@ -330,6 +331,7 @@ function AppRoutes() {
         <Route path="chats"         element={<ChatInbox />} />
       </Route>
       <Route path="/shopowner/dm/:userId" element={<ProtectedRoute role="shopowner"><DirectMessage /></ProtectedRoute>} />
+      <Route path="/shopowner/deliver/:orderId" element={<ProtectedRoute role="shopowner"><ShopDeliveryNav /></ProtectedRoute>} />
 
       {/* ── Owner ── */}
       <Route path="/owner" element={<ProtectedRoute role="owner"><Layout /></ProtectedRoute>}>

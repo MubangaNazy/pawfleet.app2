@@ -311,7 +311,7 @@ export function useWalkSession(): WalkSession | null {
   );
 }
 
-export function startWalkSession(opts: { walkId: string; startMs: number; minutes: number; pickup?: LatLng | null; bearing?: number }) {
+export function startWalkSession(opts: { walkId: string; startMs: number; minutes: number; pickup?: LatLng | null; bearing?: number; /** Trips (vet runs): record and share GPS but don't plan a walking loop. */ noPlan?: boolean }) {
   if (session?.walkId === opts.walkId) return;
   if (session) stopWalkSession();
 
@@ -344,7 +344,7 @@ export function startWalkSession(opts: { walkId: string; startMs: number; minute
 
   if (!locationSupported()) { patchSession({ gpsError: true }); return; }
 
-  let planning = !!plan;
+  let planning = !!plan || !!opts.noPlan;
   sessStop = watchLocation(
     p => {
       if (!session || session.walkId !== opts.walkId) return;

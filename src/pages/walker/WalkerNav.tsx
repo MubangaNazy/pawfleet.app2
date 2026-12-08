@@ -10,12 +10,23 @@ import { getWalkingRoute, type PlannedRoute } from '../../lib/routing';
 import GuidanceBanner from '../../components/map/GuidanceBanner';
 import { useTurnByTurn } from '../../hooks/useTurnByTurn';
 import { getVoicePref, setVoicePref, primeVoice, voiceSupported } from '../../lib/voice';
+import { isVetTrip } from '../../lib/vetTransport';
+import VetTripNav from './VetTripNav';
 
 /**
  * Walker heads to the pickup. Shows a real walking route, follows the owner's live
  * position if they share it, and lets the owner watch the walker arrive.
  */
 export default function WalkerNav() {
+  const { walkId } = useParams<{ walkId: string }>();
+  const { data } = useApp();
+  const walk = data.walks.find(w => w.id === walkId);
+  // Vet trips have three stops (pickup → clinic → home), with the clinic on the map.
+  if (walk && isVetTrip(walk)) return <VetTripNav walk={walk} />;
+  return <PickupNav />;
+}
+
+function PickupNav() {
   const { walkId } = useParams<{ walkId: string }>();
   const navigate = useNavigate();
   const { data } = useApp();

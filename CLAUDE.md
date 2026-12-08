@@ -187,6 +187,11 @@ See `docs/REALIGNMENT.md` for the diagnosis, system map and two-phone test.
 - No-walker rule (`src/lib/noWalker.ts`, also cron section 3b): instant bookings with nobody accepting within 10 min, scheduled ones by 15 min before start, are cancelled with a `NO_WALKER:` notes line; the owner gets `walk_cancelled` (`reason: no_walker`) and a "Book again" card on Home (`components/owner/NoWalkerNotice.tsx`). Skips vet appointments, vet trips waiting for the clinic, and paid bookings (owner + admins alerted once instead). Cancel is conditional on `status = pending`, so a last-second accept wins.
 - A paid walk (`payments.js` kind `walk`) now sets `walks.paid_at` / `payment_reference`.
 
+## Trip navigation: vet trips and shop deliveries (2026-12-08)
+- `components/map/TripNavigator.tsx`: multi-stop navigation (route + turn-by-turn to the current stop, dashed preview of later legs, per-stop km / min / arrival time with "late" against a due time, whole-trip total, On foot / By car toggle saved as `pf_trip_mode`). Car routes use Valhalla `auto` via `getRoute()` in `routing.ts`.
+- Vet trips: `/walker/nav/:id` renders `pages/walker/VetTripNav.tsx` (WalkerNav branches on `isVetTrip`; LiveWalk redirects vet trips there). Steps: pickup (pickup photo, `startWalk`) → clinic ("Arrived", notifies owner + clinic) → visit → home ("finish trip" = `endWalk` with the trail). Step kept in `pf_vettrip_leg_<id>`. After pickup the walk session runs with `noPlan` (no walking loop) and shares the current leg route with the owner.
+- Shop deliveries: Orders → "Navigate to customer" → `/shopowner/deliver/:orderId` (`pages/shopowner/DeliveryNav.tsx`). Uses the buyer's GPS point (`lat`/`lng` in the shop_order notification data, saved when they tap "use my location" in Cart) or geocodes the typed address.
+
 ## Pending / Known Issues
 - [ ] iOS: needs a Mac + an **active** Apple Developer account ($99/yr) before `npx cap add ios` + Xcode work can start
 - [ ] WhatsApp OTP: needs the owner to set up a WhatsApp Business API account first

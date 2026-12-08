@@ -78,10 +78,10 @@ export function parseValhalla(j: any, loop: boolean): RawRoute {
   return { points, km: Number(j.trip.summary.length), sec: Number(j.trip.summary.time), maneuvers };
 }
 
-async function valhalla(stops: LatLng[], loop: boolean, signal?: AbortSignal): Promise<RawRoute> {
+async function valhalla(stops: LatLng[], loop: boolean, signal?: AbortSignal, costing: 'pedestrian' | 'auto' = 'pedestrian'): Promise<RawRoute> {
   const json = JSON.stringify({
     locations: stops.map(([lat, lon]) => ({ lat, lon })),
-    costing: 'pedestrian',
+    costing,
     directions_options: { units: 'kilometers', language: 'en-US' },
   });
   const ctrl = new AbortController();
@@ -104,6 +104,20 @@ export async function getWalkingRoute(from: LatLng, to: LatLng, signal?: AbortSi
   } catch {
     const km = haversineKm(from, to);
     return { points: [from, to], distanceKm: km, durationMin: Math.max(1, Math.round((km / 5) * 60)), source: 'approx', maneuvers: [] };
+  }
+}
+
+export type TravelMode = 'walk' | 'car';
+
+/** Route between two points on foot or by car (vet trips, shop deliveries). Straight line if the router is unreachable. */
+export async function getRoute(from: LatLng, to: LatLng, mode: TravelMode, signal?: AbortSignal): Promise<PlannedRoute> {
+  if (mode === 'walk') return getWalkingRoute(from, to, signal);
+  try {
+    const r = await valhalla([from, to], false, signal, 'auto');
+    return { points: r.points, distanceKm: r.km, durationMin: Math.max(1, Math.round(r.sec / 60)), source: 'roads', maneuvers: r.maneuvers };
+  } catch {
+    const km = haversineKm(from, to) * 1.3; // roads are longer than a straight line
+    return { points: [from, to], distanceKm: km, durationMin: Math.max(1, Math.round((km / 30) * 60)), source: 'approx', maneuvers: [] };
   }
 }
 

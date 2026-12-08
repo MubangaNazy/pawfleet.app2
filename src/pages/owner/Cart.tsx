@@ -40,6 +40,8 @@ export default function Cart() {
   const [payMethod, setPayMethod] = useState<'online' | 'pod'>('online');
   const [showPayment, setShowPayment] = useState(false);
   const [gpsLoading, setGpsLoading] = useState(false);
+  // The delivery point from GPS, so the shop can navigate straight to it (cleared if the address is retyped).
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [gpsError, setGpsError] = useState('');
   const addressInputRef = useRef<HTMLInputElement>(null);
 
@@ -53,6 +55,7 @@ export default function Cart() {
       });
       const addr = await reverseGeocode(pos.coords.latitude, pos.coords.longitude);
       setAddress(addr);
+      setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
       addressInputRef.current?.focus();
     } catch {
       setGpsError('Could not get location. Please type your address.');
@@ -134,6 +137,7 @@ export default function Cart() {
             payOnDelivery: method === 'pay_on_delivery' ? 'true' : 'false',
             totalQty: String(qty),
             deliveryStatus: 'pending',
+            ...(coords ? { lat: coords.lat.toFixed(6), lng: coords.lng.toFixed(6) } : {}),
           }
         );
       });
@@ -277,7 +281,7 @@ export default function Cart() {
               ref={addressInputRef}
               type="text"
               value={address}
-              onChange={e => setAddress(e.target.value)}
+              onChange={e => { setAddress(e.target.value); setCoords(null); }}
               placeholder="e.g. Plot 12, Kabulonga, Lusaka"
               className="w-full border border-surface-border rounded-xl px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20"
             />

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, Link, Navigate } from 'react-router-dom';
+import { isVetTrip } from '../../lib/vetTransport';
 import { ArrowLeft, Phone, MessageCircle, Square, Clock, MapPin, Zap, AlertTriangle, Camera } from 'lucide-react';
 import { walkDogNames } from '../../lib/multiDog';
 import LiveRouteMap from '../../components/map/LiveRouteMap';
@@ -34,7 +35,16 @@ function totalDistance(pts: LatLng[]): number {
   return d;
 }
 
+/** A vet trip is not a walk: it has its own step-by-step screen (pickup → clinic → home). */
 export default function WalkerLiveWalk() {
+  const { walkId } = useParams<{ walkId: string }>();
+  const { data } = useApp();
+  const walk = data.walks.find(w => w.id === walkId);
+  if (walk && isVetTrip(walk)) return <Navigate to={`/walker/nav/${walk.id}`} replace />;
+  return <LiveWalkScreen />;
+}
+
+function LiveWalkScreen() {
   const { walkId } = useParams<{ walkId: string }>();
   const { data, endWalk, startWalk, currentUser, sendNotification } = useApp();
   const [showPickup, setShowPickup] = useState(false);

@@ -30,7 +30,8 @@ export default function ChatInbox() {
   const myWalks = data.walks
     .filter(w =>
       (w.ownerId === currentUser.id || w.walkerId === currentUser.id) &&
-      (w.status === 'active' || w.status === 'assigned' || w.status === 'completed')
+      (w.status === 'active' || w.status === 'assigned' || w.status === 'completed' ||
+        (w.status === 'pending' && !!w.walkerId && /^VET BOOKING:/.test(w.notes ?? '')))
     )
     .sort((a, b) => {
       const orderDiff = (statusOrder[a.status] ?? 3) - (statusOrder[b.status] ?? 3);

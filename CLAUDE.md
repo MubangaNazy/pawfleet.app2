@@ -163,13 +163,13 @@ See `docs/REALIGNMENT.md` for the diagnosis, system map and two-phone test.
 - Clinic hours in `users.pricing.vetHours` (`src/lib/vetSchedule.ts`, editor `components/vet/VetHoursCard.tsx`). Owners pick only free slots (`components/vet/VetSlotPicker.tsx`); taken times come from RPC `pf_vet_busy` (never says who booked). Missing RPC = every slot looks free.
 - Vet calendar: `pages/vet/Schedule.tsx` (month grid, confirmed teal / requests amber). Vet "My Services" `/vet/services` = prices + sedation fee + hours. Vets also get Shop, Adopt a Pet (can list pets) and Community.
 - Owners see no prices until a clinic is chosen; total = services x pets + that clinic's sedation fee (if aggressive) + walker transport `transportQuote()` (K20 + K6/road-km, return trip, min K60; road = straight x 1.3). Clinic scan cached 24 h (`pf_vet_scan:`).
-- Known gap: vet bookings with transport set walker_id = the vet, so walkers may not see the transport job.
+- Vet booking chat: the booking row has walker_id = the clinic, so it uses the normal walk chat (`/owner/chat/:id` and `/vet/chat/:id`). Vets have Messages in the sidebar, a chat button in Appointment detail; owners have "Chat with the clinic" on Schedule.
 - Chat screens use `100dvh` + safe-area padding; background picker `components/chat/ChatBackground.tsx` (per chat, localStorage).
 - Admin Vets & Shops: location via `PinDropPicker` (no embedded map), "View map" of all partners.
 - Lenco returns `401 No IP Address has been whitelisted`: owner is asking Lenco to turn the IP whitelist off (Vercel has no fixed IPs).
 
 ## Redesigns from the owner's reference images (2026-12-07)
-- Loading screen: golden retriever jumps in under the name (`components/JumpingDog.tsx`, `public/splash/dog-jump.webp` plays once then `dog-idle.webp` loops; cut from the owner's GIF with a see-through background).
+- Loading screen: back to the walking person + dog (`components/WalkingDog.tsx`), owner did not like the jumping GIF (2026-12-08). `JumpingDog.tsx` and `public/splash/` are kept but unused.
 - Login (`pages/Login.tsx`): "Welcome / Back" + PawFleet dog in a circle, white Login card, **Continue with Google** (`src/lib/oauth.ts`, `/auth/callback` = `pages/AuthCallback.tsx`). Register has "Sign up with Google" for owners. A first Google sign-in creates an **owner** row (AppContext auth listener, only for non-email providers). Android returns via `com.pawfleet.app://auth-callback` (intent filter + `@capacitor/browser` + `appUrlOpen` in `AndroidBackButton.tsx`). If Google is off in Supabase the button says so instead of failing. Apple sign-in waits for the Apple Developer account.
 - Profile top (`components/profile/ProfileTop.tsx`): greeting card, Your pets cards (first dark), Pet care nearby (nearest PawFleet vet + groomer with service buttons). `/owner/dogs?add=1` opens Add pet.
 - Adopt a Pet: first-visit intro (`pf_adopt_intro_seen`), greeting, category circles (All/Dogs/Puppies/Other pets/Saved), swipe cards, full pet profile with Sex/Age/Breed tiles and "I want him/her".

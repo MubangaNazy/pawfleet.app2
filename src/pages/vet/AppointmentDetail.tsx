@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
-import { ArrowLeft, CheckCircle2, Phone, AlertTriangle, FileText, Save } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Phone, AlertTriangle, FileText, Save, MessageCircle } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { walkDogNames } from '../../lib/multiDog';
 import { isVetBookingFor } from '../../lib/vet';
@@ -223,6 +223,10 @@ export default function VetAppointmentDetail() {
               <p className="text-sm font-bold text-ink">{owner?.name ?? 'Unknown Owner'}</p>
               <p className="text-xs text-ink-muted">{owner?.phone ?? ''}</p>
             </div>
+            <button type="button" aria-label="Chat with owner" onClick={() => navigate(`/vet/chat/${walk.id}`)}
+              className="w-9 h-9 flex items-center justify-center rounded-xl border-2 border-[#99F6E4] text-teal-700 shrink-0">
+              <MessageCircle className="w-4 h-4" />
+            </button>
             {owner?.phone && (
               <a href={`tel:${owner.phone}`}
                 className="w-9 h-9 flex items-center justify-center rounded-xl text-white shrink-0"

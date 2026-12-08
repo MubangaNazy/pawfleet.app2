@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Map, ListChecks, PlusCircle,
   Users, UserCog, CreditCard, Activity, DollarSign, Clock,
   LogOut, X, Dog, ChevronRight, Scissors, ShoppingBag, User, Calendar, Bell, Package, TrendingUp, History, Trophy, Stethoscope, ClipboardList,
-  GraduationCap, Store, ClipboardCheck, Route, Heart,
+  GraduationCap, Store, ClipboardCheck, Route, Heart, MessageCircle,
 } from 'lucide-react';
 import PawFleetLogo from '../ui/PawFleetLogo';
 import { useApp } from '../../context/AppContext';
@@ -65,6 +65,7 @@ const vetNav = [
   { to: '/vet',              icon: LayoutDashboard, label: 'Dashboard',     exact: true },
   { to: '/vet/appointments', icon: ClipboardList,   label: 'Appointments' },
   { to: '/vet/schedule',     icon: Calendar,        label: 'Schedule' },
+  { to: '/vet/chats',        icon: MessageCircle,   label: 'Messages' },
   { to: '/vet/analytics',    icon: TrendingUp,      label: 'Analytics' },
   { to: '/vet/map',          icon: Map,             label: 'Live Map' },
   { to: '/vet/services',     icon: Stethoscope,     label: 'My Services' },

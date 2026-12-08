@@ -5,7 +5,7 @@ import { CartProvider } from './context/CartContext';
 import { ShopProvider } from './context/ShopContext';
 import { ToastProvider } from './components/ui/Toast';
 import SplashScreen from './components/SplashScreen';
-import JumpingDog from './components/JumpingDog';
+import WalkingDog from './components/WalkingDog';
 import AndroidBackButton from './components/AndroidBackButton';
 // Login / Register / Landing are needed immediately — keep static
 import Login from './pages/Login';
@@ -142,10 +142,11 @@ function AppLoadingScreen() {
             <img src="/logo.png" alt="PawFleet" style={{ width: 104, height: 104, borderRadius: '22%', boxShadow: '0 16px 56px rgba(0,0,0,0.35)' }}/>
           </div>
           <p className="pf-text" style={{ fontWeight: 800, fontSize: 44, color: 'white', marginTop: 22, letterSpacing: '-0.025em' }}>PawFleet</p>
-          <p className="pf-tag" style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13, marginTop: 6, letterSpacing: '0.3em', textTransform: 'uppercase', position: 'relative', zIndex: 1 }}>Zambia</p>
-          {/* Golden retriever leaps in under the name, then waits panting */}
-          <JumpingDog />
+          <p className="pf-tag" style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13, marginTop: 6, letterSpacing: '0.08em', textTransform: 'uppercase' }}>Zambia</p>
         </div>
+
+        {/* Person + dog walking in place — centered at the bottom */}
+        <WalkingDog />
       </div>
     </div>
   );
@@ -386,6 +387,7 @@ function AppRoutes() {
         <Route path="adopt"                   element={<AdoptPet />} />
       </Route>
       <Route path="/vet/dm/:userId" element={<ProtectedRoute role="vet"><DirectMessage /></ProtectedRoute>} />
+      <Route path="/vet/chat/:walkId" element={<ProtectedRoute role="vet"><Chat /></ProtectedRoute>} />
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

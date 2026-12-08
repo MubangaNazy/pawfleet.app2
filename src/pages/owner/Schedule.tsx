@@ -392,6 +392,12 @@ export default function OwnerSchedule() {
             </span>
           </div>
 
+          {vet && walk.walkerId && walk.status !== 'cancelled' && (
+            <Link to={`/owner/chat/${walk.id}`}
+              className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700">
+              <MessageCircle className="w-3.5 h-3.5" /> Chat with the clinic
+            </Link>
+          )}
           {!vet && !groom && (
             <div className="flex gap-3 mt-3 flex-wrap items-center">
               <Link to={`/owner/chat/${walk.id}`}

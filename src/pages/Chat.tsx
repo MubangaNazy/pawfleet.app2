@@ -59,7 +59,8 @@ export default function Chat() {
 
   const isOwner = currentUser?.role === 'owner';
   const otherPerson = isOwner ? walker : owner;
-  const otherName = otherPerson?.name || (isOwner ? 'Walker' : 'Owner');
+  const otherName = otherPerson?.name || (isOwner ? (walker?.role === 'vet' ? 'Clinic' : 'Walker') : 'Owner');
+  const otherChatUrl = `/${otherPerson?.role === 'vet' ? 'vet' : isOwner ? 'walker' : 'owner'}/chat/${walkId}`;
   const chatBg = useChatBackground(`walk:${walkId ?? ''}`);
 
   const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -175,7 +176,7 @@ export default function Chat() {
     // Tell the other person (in-app + phone push), e.g. "I'm on my way to pick up Max".
     if (otherPerson) {
       sendNotification(otherPerson.id, 'chat_message', `💬 ${currentUser.name}`,
-        msg.length > 120 ? `${msg.slice(0, 117)}…` : msg, { walkId, url: `/${isOwner ? 'walker' : 'owner'}/chat/${walkId}` });
+        msg.length > 120 ? `${msg.slice(0, 117)}…` : msg, { walkId, url: otherChatUrl });
     }
   };
 
@@ -195,7 +196,7 @@ export default function Chat() {
     }]);
     if (otherPerson) {
       sendNotification(otherPerson.id, 'walk_photo', `📸 Photo from ${currentUser.name}`,
-        'Open the chat to see it.', { walkId, url: `/${isOwner ? 'walker' : 'owner'}/chat/${walkId}` });
+        'Open the chat to see it.', { walkId, url: otherChatUrl });
     }
   };
 

@@ -139,6 +139,14 @@ async function applySuccess(intent, caller) {
     }
     return { walkIds: ids };
   }
+  if (intent.kind === 'walk' && /^[0-9a-f-]{36}$/i.test(String(intent.ref_id || ''))) {
+    // Marks the booking as paid, so it is never auto-cancelled for "no walker found" (see src/lib/noWalker.ts).
+    await adminFetch(`/rest/v1/walks?id=eq.${intent.ref_id}&owner_id=eq.${intent.user_id}`, {
+      method: 'PATCH', headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ payment_method: 'mobile_money', paid_at: new Date().toISOString(), payment_reference: intent.reference }),
+    });
+    return { walkId: intent.ref_id };
+  }
   if (intent.kind === 'shop_order') {
     const p = intent.payload || {};
     const now = new Date().toISOString();

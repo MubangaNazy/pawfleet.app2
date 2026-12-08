@@ -182,6 +182,11 @@ See `docs/REALIGNMENT.md` for the diagnosis, system map and two-phone test.
 - Account deletion also removes journal entries/photos/voice memos, cycle events, adoption listings, AI usage.
 - SECURITY: old `allow_all` policies let anyone with the anon key read users/dogs/walks/notifications and write walks/dogs/payments. `20261208_lock_anonymous_access.sql` moves every public/anon policy to `authenticated` and revokes anon (behaviour-neutral for logged-in users). Landing stats come from `pf_public_stats()`. Still open: any logged-in account can read/change all rows of those tables; needs proper per-person policies.
 
+## Decline loop fix, "no walker found" (2026-12-08)
+- Declining an **open** job (nobody assigned) only hides it on that walker's device (`addDeclinedWalk`); `declineWalk` returns early. It used to re-announce the job to every walker, including the one declining, so the request popup kept coming back. The walker Dashboard popup only rings for pending jobs that are not declined/taken, and handled requests are marked read.
+- No-walker rule (`src/lib/noWalker.ts`, also cron section 3b): instant bookings with nobody accepting within 10 min, scheduled ones by 15 min before start, are cancelled with a `NO_WALKER:` notes line; the owner gets `walk_cancelled` (`reason: no_walker`) and a "Book again" card on Home (`components/owner/NoWalkerNotice.tsx`). Skips vet appointments, vet trips waiting for the clinic, and paid bookings (owner + admins alerted once instead). Cancel is conditional on `status = pending`, so a last-second accept wins.
+- A paid walk (`payments.js` kind `walk`) now sets `walks.paid_at` / `payment_reference`.
+
 ## Pending / Known Issues
 - [ ] iOS: needs a Mac + an **active** Apple Developer account ($99/yr) before `npx cap add ios` + Xcode work can start
 - [ ] WhatsApp OTP: needs the owner to set up a WhatsApp Business API account first

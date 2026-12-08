@@ -28,7 +28,7 @@ const DARK = '#1B4332';
 const MID = '#2B8A50';
 
 export default function WalkerDashboard() {
-  const { data, currentUser, getWalkerStats, loading, applyForService } = useApp();
+  const { data, currentUser, getWalkerStats, loading, applyForService, markNotificationRead } = useApp();
   const { unreadTotal: unreadMessages } = useDirectInbox(currentUser?.id);
   const { online } = useWalkerOnline();
   const { pos: refPos } = useWalkerRefPos();
@@ -50,13 +50,19 @@ export default function WalkerDashboard() {
       n.type === 'walk_booked' &&
       n.data?.walkId &&
       !shownPopupsRef.current.has(n.id)
-    ).filter(n => online || data.walks.find(w => w.id === n.data?.walkId)?.walkerId === currentUser.id);
+    ).filter(n => {
+      // Only ring for a job that is still open to me: not declined, not taken, not cancelled.
+      const w = data.walks.find(x => x.id === n.data?.walkId);
+      if (!w || w.status !== 'pending' || declinedIds.has(w.id)) return false;
+      if (w.walkerId) return w.walkerId === currentUser.id;
+      return online;
+    });
     if (myUnread.length > 0) {
       const latest = myUnread[0];
       shownPopupsRef.current.add(latest.id);
       setPopupWalkId(latest.data!.walkId);
     }
-  }, [data.notifications, currentUser, online]);
+  }, [data.notifications, data.walks, currentUser, online, declinedIds]);
 
   const myWalks    = data.walks.filter(w => w.walkerId === currentUser?.id);
   const myPayments = data.payments.filter(p => p.walkerId === currentUser?.id);
@@ -82,12 +88,19 @@ export default function WalkerDashboard() {
     .filter(w => w.status === 'pending' && !w.walkerId && !declinedIds.has(w.id) && canWalkerTakeOpenJob(w, currentUser));
   const availableWalks = sortByDistance(openJobs, refPos).slice(0, 3);
 
-  const handlePopupDismiss = () => setPopupWalkId(null);
+  // Any request notifications for this job are done with, so they never ring again (e.g. after reopening the app).
+  const clearRequests = (walkId: string) => {
+    data.notifications
+      .filter(n => n.userId === currentUser?.id && !n.read && n.type === 'walk_booked' && n.data?.walkId === walkId)
+      .forEach(n => { shownPopupsRef.current.add(n.id); markNotificationRead(n.id); });
+  };
+  const handlePopupDismiss = () => { if (popupWalkId) clearRequests(popupWalkId); setPopupWalkId(null); };
   const handlePopupDecline = (walkId: string) => {
     if (currentUser) {
       addDeclinedWalk(currentUser.id, walkId);
       setDeclinedIds(getDeclinedWalks(currentUser.id));
     }
+    clearRequests(walkId);
     setPopupWalkId(null);
   };
 

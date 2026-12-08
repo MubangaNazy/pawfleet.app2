@@ -11,6 +11,7 @@ import { identifyUser, clearUser, trackEvent } from '../lib/monitoring';
 import { goOffline } from '../lib/liveTracking';
 import { OFFLINE_MESSAGE, isNetworkFailure, sessionState, withTimeout as guardTimeout } from '../lib/netguard';
 import { shrinkDataUrl } from '../lib/image';
+import { noWalkerDue, noWalkerMessage, NO_WALKER_LINE } from '../lib/noWalker';
 
 // Fire-and-forget transactional email. Never awaited by a caller — an email hiccup must never block
 // approving a walker, rejecting one, or finishing sign-up.
@@ -1298,6 +1299,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const declineWalk = (walkId: string) => {
     const walk = data.walks.find(w => w.id === walkId);
     const decliningWalkerId = walk?.walkerId;
+    // An open job nobody has taken: declining only hides it for this walker (the caller saves that on the
+    // device). Nothing changes for the owner or other walkers. Re-announcing it here used to send the
+    // same walker a fresh request, so the popup kept coming back after Decline.
+    if (!walk || !decliningWalkerId || decliningWalkerId !== currentUser?.id) return;
     setData(prev => ({
       ...prev,
       walks: prev.walks.map(w => w.id === walkId ? { ...w, status: 'pending' as const, walkerId: undefined } : w),
@@ -1314,7 +1319,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     // Notify other active walkers about the re-opened walk
     data.users
-      .filter(u => u.id !== decliningWalkerId && canWalkerTakeOpenJob(walk ?? {}, u) && u.role === 'walker' && u.walkerStatus === 'active')
+      .filter(u => u.id !== decliningWalkerId && canWalkerTakeOpenJob(walk, u) && u.role === 'walker' && u.walkerStatus === 'active')
       .forEach(w => {
         sendNotification(
           w.id,
@@ -1668,6 +1673,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const approveWalker = (walkerId: string) => { setApproval(walkerId, 'walking', 'approved'); };
   const rejectWalker = (walkerId: string) => { setApproval(walkerId, 'walking', 'rejected'); };
+
+  // "We couldn't find a walker": while the owner's app is open, a booking nobody accepted in time is cancelled
+  // and the owner is told to book again (rules in src/lib/noWalker.ts; the cron does the same when the app
+  // is closed). The update only succeeds while the row is still pending, so a walker accepting at the last
+  // second wins, and the cron and this check never both send the message.
+  const noWalkerBusy = React.useRef(new Set<string>());
+  useEffect(() => {
+    if (!currentUser || currentUser.role !== 'owner') return;
+    const check = () => {
+      const due = data.walks.filter(w => w.ownerId === currentUser.id && !noWalkerBusy.current.has(w.id) && noWalkerDue(w));
+      due.forEach(async w => {
+        noWalkerBusy.current.add(w.id);
+        const notes = [w.notes ?? '', NO_WALKER_LINE].join('\n');
+        const { data: rows, error } = await supabase.from('walks').update({ status: 'cancelled', notes })
+          .eq('id', w.id).eq('status', 'pending').select('id');
+        if (error || !rows?.length) return; // a walker took it, or the cron already did this
+        setData(prev => ({ ...prev, walks: prev.walks.map(x => x.id === w.id ? { ...x, status: 'cancelled' as const, notes } : x) }));
+        const msg = noWalkerMessage(w);
+        sendNotification(currentUser.id, 'walk_cancelled', msg.title, msg.body, { walkId: w.id, reason: 'no_walker' });
+        if (w.walkerId) sendNotification(w.walkerId, 'walk_cancelled', 'Request expired', "A booking you didn't answer in time was cancelled.", { walkId: w.id });
+      });
+    };
+    check();
+    const t = setInterval(check, 30000);
+    return () => clearInterval(t);
+  }, [data.walks, currentUser, sendNotification]);
 
   // Photos that were only ever saved on one phone (or stored inside the database as a giant text blob) are
   // shrunk and uploaded properly, so they show up on every phone. Runs once per photo, for the owner's own

@@ -5,6 +5,7 @@ import { format } from 'date-fns';
 import { Navigation, MessageCircle, ChevronRight, Star, Users, Dog, Stethoscope, Scissors, ArrowRight } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import VetProposals from '../../components/vet/VetProposals';
+import NoWalkerNotice from '../../components/owner/NoWalkerNotice';
 import Onboarding from '../../components/ui/Onboarding';
 import { SkeletonOwnerDashboard } from '../../components/ui/Skeleton';
 import { useDirectInbox } from '../../lib/directMessages';
@@ -363,6 +364,7 @@ export default function OwnerDashboard() {
           </div>
         </Reveal>
 
+        <NoWalkerNotice />
         <VetProposals />
 
         {/* ── Upcoming Walk Card ── */}

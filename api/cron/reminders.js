@@ -124,6 +124,50 @@ export default async function handler(req, res) {
       }
     }
 
+    // ── 3b. Nobody accepted in time: cancel and tell the owner to book again ──
+    // Same rule as src/lib/noWalker.ts: instant bookings after 10 min, scheduled ones 15 min before the
+    // start. Vet appointments, vet trips waiting for the clinic and prepaid visits are never auto-cancelled;
+    // a prepaid one alerts the owner and admins once instead.
+    {
+      const rows = await admin(`/rest/v1/walks?status=eq.pending&select=id,owner_id,walker_id,notes,created_at,scheduled_date,paid_at`);
+      const paidAlerted = new Set();
+      const alerts = await admin(`/rest/v1/notifications?type=eq.booking_pending_followup&created_at=gte.${new Date(now - 7 * 24 * 3600000).toISOString()}&select=data`);
+      (Array.isArray(alerts) ? alerts : []).forEach(r => { if (r?.data?.reason === 'paid_no_walker' && r.data.walkId) paidAlerted.add(r.data.walkId); });
+      const admins = users.filter(u => u.role === 'admin');
+      for (const w of (Array.isArray(rows) ? rows : [])) {
+        const n = w.notes || '';
+        if (/^VET BOOKING:/.test(n) || n.includes('WAITING_CLINIC|')) continue;
+        const created = new Date(w.created_at).getTime();
+        const start = new Date(w.scheduled_date).getTime();
+        const instant = Math.abs(start - created) < 5 * 60000;
+        const deadline = instant ? created + 10 * 60000 : start - 15 * 60000;
+        if (now < deadline) continue;
+        const { label } = bookingKind(n);
+        if (w.paid_at) {
+          if (paidAlerted.has(w.id)) continue;
+          if (w.owner_id) await notify(w.owner_id, 'booking_pending_followup', '⏳ Still finding someone', `Nobody has accepted your paid ${label} yet. Our team has been told and will contact you.`, { walkId: w.id, reason: 'paid_no_walker' });
+          for (const a of admins) await notify(a.id, 'booking_pending_followup', '⚠️ Paid booking with no walker', `A paid ${label} has not been accepted. Please arrange someone or refund the owner.`, { walkId: w.id, reason: 'paid_no_walker' });
+          continue;
+        }
+        // Only cancels while still pending, so a walker accepting at the last second wins, and the
+        // owner's app (which runs the same check) and this job never both send the message.
+        const done = await admin(`/rest/v1/walks?id=eq.${w.id}&status=eq.pending`, {
+          method: 'PATCH', headers: { Prefer: 'return=representation' },
+          body: JSON.stringify({ status: 'cancelled', notes: `${n}\nNO_WALKER: nobody accepted in time` }),
+        }).catch(err => { summary.errors.push(`no-walker cancel: ${err.message}`); return null; });
+        if (!Array.isArray(done) || done.length === 0) continue;
+        const trip = /^VET TRANSPORT:/.test(n);
+        const who = /^GROOMING:/.test(n) ? 'groomer' : /^TRAINING:/.test(n) ? 'trainer' : 'walker';
+        if (w.owner_id) await notify(w.owner_id, 'walk_cancelled',
+          trip ? 'No walker for the vet trip 🚗' : `No ${who} found 😔`,
+          trip ? "We couldn't find a walker to take your pet to the vet. Please take your pet yourself, or call the clinic to move the appointment."
+               : `Sorry, we couldn't find a ${who} in time, so your booking was cancelled. Please book again, or choose a later time.`,
+          { walkId: w.id, reason: 'no_walker' });
+        if (w.walker_id) await notify(w.walker_id, 'walk_cancelled', 'Request expired', "A booking you didn't answer in time was cancelled.", { walkId: w.id });
+        summary.noWalkerCancels = (summary.noWalkerCancels || 0) + 1;
+      }
+    }
+
     // ── 4. Completed booking, unpaid for 2+ hours ─────────────────────────────
     {
       const cutoff = now - 2 * 3600000;

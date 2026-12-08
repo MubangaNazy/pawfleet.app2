@@ -8,7 +8,8 @@ import { isValidCoord, haversineKm, type LatLng } from './geo';
 export function canWalkerTakeOpenJob(walk: Pick<Walk, 'notes'>, walker?: Pick<User, 'pricing' | 'approvals'> | null): boolean {
   const notes = walk.notes ?? '';
   const ok = (k: 'walking' | 'grooming' | 'training') => walker?.approvals?.[k] === 'approved';
-  if (/^VET BOOKING:/.test(notes)) return notes.includes('Walker transport requested') && ok('walking'); // only the drive to the clinic
+  if (/^VET TRANSPORT:/.test(notes)) return ok('walking') && !notes.includes('WAITING_CLINIC|'); // vet trip, once the clinic has accepted
+  if (/^VET BOOKING:/.test(notes)) return notes.includes('Walker transport requested') && ok('walking'); // older bookings only
   if (/^TRAINING:/.test(notes)) return ok('training');
   if (/^(HOME_|VET_)?GROOMING:/.test(notes)) return ok('grooming') && walker?.pricing?.grooming != null; // approved groomers only
   if (/Add-on: Grooming requested/.test(notes)) return ok('walking') && ok('grooming'); // walk + groom: needs both

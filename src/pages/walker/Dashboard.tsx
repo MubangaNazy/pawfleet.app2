@@ -21,6 +21,8 @@ import { useWalkerRefPos } from '../../hooks/useWalkerRefPos';
 import { formatKm } from '../../lib/geo';
 import { walkDogIds, walkDogNames } from '../../lib/multiDog';
 import type { Walk } from '../../types';
+import VetTripTag from '../../components/walker/VetTripTag';
+import { isVetTrip } from '../../lib/vetTransport';
 
 const DARK = '#1B4332';
 const MID = '#2B8A50';
@@ -287,7 +289,8 @@ export default function WalkerDashboard() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-extrabold text-ink truncate">{walkDogNames(walk, data.dogs, 'A dog')}</p>
-                    <p className="text-xs text-ink-muted truncate">{ownerName(walk)} · {format(new Date(walk.scheduledDate), 'EEE d MMM, h:mm a')}</p>
+                    <p className="text-xs text-ink-muted truncate">{ownerName(walk)} · {isVetTrip(walk) ? 'Pick up ' : ''}{format(new Date(walk.scheduledDate), 'EEE d MMM, h:mm a')}</p>
+                    <VetTripTag walk={walk} />
                     <p className="text-[11px] font-semibold mt-0.5" style={{ color: walk._distKm != null ? MID : '#B45309' }}>
                       {walk._distKm != null ? `📍 ${formatKm(walk._distKm)} away` : 'Distance unknown'}
                     </p>

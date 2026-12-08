@@ -4,6 +4,7 @@ import { CalendarClock, Check, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { walkDogNames } from '../../lib/multiDog';
 import { proposedTime, withProposal } from '../../lib/vetSchedule';
+import { releaseTrip, cancelTrip } from '../../lib/vetTransport';
 import VetSlotPicker from './VetSlotPicker';
 import type { Walk } from '../../types';
 
@@ -47,6 +48,7 @@ export default function VetProposals() {
               <button type="button" className="flex-1 h-9 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-1" style={{ background: '#0F766E' }}
                 onClick={() => {
                   updateWalk(w.id, { status: 'assigned', scheduledDate: at.toISOString(), notes: withProposal(w.notes ?? '', null) });
+                  releaseTrip(data.walks, w, at.toISOString(), updateWalk, data.users, sendNotification, pets(w));
                   tellVet(w, 'New time accepted ✅', `${currentUser?.name ?? 'The owner'} accepted ${when(at)} for ${pets(w)}.`);
                 }}><Check className="w-3.5 h-3.5" /> Accept</button>
               <button type="button" className="flex-1 h-9 rounded-xl text-xs font-bold border-2 border-[#99F6E4] text-teal-800 bg-white"
@@ -55,6 +57,7 @@ export default function VetProposals() {
                 onClick={() => {
                   if (!window.confirm('Cancel this vet booking?')) return;
                   updateWalk(w.id, { status: 'cancelled', notes: withProposal(w.notes ?? '', null) });
+                  cancelTrip(data.walks, w, updateWalk, sendNotification, pets(w));
                   tellVet(w, 'Vet booking cancelled', `${currentUser?.name ?? 'The owner'} cancelled the visit for ${pets(w)}.`);
                 }}><X className="w-3.5 h-3.5" /> Cancel</button>
             </div>

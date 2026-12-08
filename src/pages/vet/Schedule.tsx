@@ -8,6 +8,7 @@ import { useApp } from '../../context/AppContext';
 import { walkDogNames } from '../../lib/multiDog';
 import { isVetBookingFor } from '../../lib/vet';
 import { vetHours, nextFreeSlots, proposedTime, withProposal, dayKeyOf } from '../../lib/vetSchedule';
+import { releaseTrip, holdTrip, cancelTrip, findTrip, tripWaiting } from '../../lib/vetTransport';
 import type { Walk } from '../../types';
 
 const TEAL = '#0F766E';
@@ -23,7 +24,7 @@ function parseVetNote(notes: string) {
   return {
     service: lines[0]?.replace('VET BOOKING: ', '') ?? '',
     aggressive: lines.some(l => l.includes('Aggressive')),
-    transport: lines.some(l => l.includes('Walker transport')),
+    transport: lines.some(l => /Walker transport|Walker brings the pet/.test(l)),
   };
 }
 const when = (d: Date) => format(d, "EEE d MMM 'at' HH:mm");
@@ -57,6 +58,7 @@ export default function VetSchedule() {
 
   const accept = (w: Walk) => {
     updateWalk(w.id, { status: 'assigned', notes: withProposal(w.notes ?? '', null) });
+    releaseTrip(data.walks, w, w.scheduledDate, updateWalk, data.users, sendNotification, walkDogNames(w, data.dogs));
     notifyOwner(w, 'Vet appointment confirmed ✅', `${currentUser?.name ?? 'The clinic'} confirmed ${walkDogNames(w, data.dogs)} for ${when(parseISO(w.scheduledDate))}.`);
   };
 
@@ -137,11 +139,13 @@ export default function VetSchedule() {
 
       {moving && <SuggestTimeSheet walk={moving} onClose={() => setMoving(null)} onPick={at => {
         updateWalk(moving.id, { status: 'pending', notes: withProposal(moving.notes ?? '', at) });
+        holdTrip(data.walks, moving, updateWalk, sendNotification, walkDogNames(moving, data.dogs));
         notifyOwner(moving, 'The vet suggested another time 🕑', `${currentUser?.name ?? 'The clinic'} can't do ${when(parseISO(moving.scheduledDate))}. They suggest ${when(at)}. Tap to accept or pick another time.`);
         setMoving(null);
       }} />}
       {declining && <DeclineSheet walk={declining} onClose={() => setDeclining(null)} onDecline={reason => {
         updateWalk(declining.id, { status: 'cancelled', notes: `${declining.notes ?? ''}\nDECLINED: ${reason}` });
+        cancelTrip(data.walks, declining, updateWalk, sendNotification, walkDogNames(declining, data.dogs));
         notifyOwner(declining, 'Vet appointment declined', `${currentUser?.name ?? 'The clinic'} can't take ${walkDogNames(declining, data.dogs)} on ${when(parseISO(declining.scheduledDate))}${reason ? `: ${reason}` : '.'}`);
         setDeclining(null);
       }} />}
@@ -180,7 +184,13 @@ function VisitCard({ walk, onOpen, onAccept, onMove, onDecline, showDay }: {
           {(aggressive || transport) && (
             <div className="flex gap-1 mt-1">
               {aggressive && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-semibold">Needs sedation</span>}
-              {transport && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 font-semibold">Walker brings pet</span>}
+              {transport && (() => {
+                const trip = findTrip(data.walks, walk.id);
+                const walker = trip?.walkerId ? data.users.find(u => u.id === trip.walkerId) : undefined;
+                return <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 font-semibold">
+                  {walker ? `Walker: ${walker.name.split(' ')[0]}` : trip && tripWaiting(trip) ? 'Walker brings pet (after you accept)' : 'Walker brings pet (finding walker)'}
+                </span>;
+              })()}
             </div>
           )}
         </div>

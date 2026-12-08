@@ -8,6 +8,7 @@ import { ChevronLeft, ChevronRight, Calendar, Clock, MapPin, MessageCircle, Navi
 import { walkDogNames } from '../../lib/multiDog';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../../components/ui/Badge';
+import VetTripTag from '../../components/walker/VetTripTag';
 
 export default function WalkerSchedule() {
   const { data, currentUser } = useApp();
@@ -130,7 +131,7 @@ export default function WalkerSchedule() {
           ) : selectedDayWalks.map(walk => {
             const dog = data.dogs.find(d => d.id === walk.dogId);
             const owner = data.users.find(u => u.id === walk.ownerId);
-            const ownerNote = walk.notes && !walk.notes.startsWith('VET BOOKING:') ? walk.notes : null;
+            const ownerNote = walk.notes && !/^VET (BOOKING|TRANSPORT):/.test(walk.notes) ? walk.notes : null;
             return (
               <div key={walk.id} className="bg-white border border-surface-border rounded-2xl p-4">
                 <div className="flex items-center gap-3">
@@ -142,6 +143,7 @@ export default function WalkerSchedule() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-semibold text-ink">{walkDogNames(walk, data.dogs)}</p>
+                      <VetTripTag walk={walk} />
                       <StatusBadge status={walk.status} />
                     </div>
                     <div className="flex items-center gap-3 mt-0.5">
@@ -209,6 +211,7 @@ export default function WalkerSchedule() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-semibold text-ink">{walkDogNames(walk, data.dogs)}</p>
+                      <VetTripTag walk={walk} />
                       <StatusBadge status={walk.status} />
                     </div>
                     <p className="text-xs text-ink-muted mt-0.5">

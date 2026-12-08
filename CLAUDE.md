@@ -176,6 +176,12 @@ See `docs/REALIGNMENT.md` for the diagnosis, system map and two-phone test.
 - My Walk: confetti "ready" screen (`components/walk/WalkReady.tsx`), full-screen map with the dog's photo as the marker (`MapMarker.photo`), stats (speed, distance, pace, GPS), **Lost mode** (`components/walk/LostModeSheet.tsx`): red last-seen pin, push alert to up to 30 approved walkers within 15 km (`lost_dog`, opens Google Maps), canvas poster + WhatsApp text.
 - Vet time: `VetSlotPicker` is a day strip + Morning/Afternoon times for every clinic; booking re-checks the slot, and trigger `trg_vet_no_double_booking` (`20261207_vet_no_double_booking.sql`, error `PF_SLOT_TAKEN`) refuses overlapping vet bookings. Vet bookings now last one slot (`vetHours.slotMinutes`).
 
+## Vet trips, privacy page, anonymous lockdown (2026-12-08)
+- Vet transport is now its own job: a `VET TRANSPORT:` walks row linked by `VetBookingId:` (`src/lib/vetTransport.ts`). Pickup = appointment - 30 min, earning = transport fee; the VET BOOKING row no longer carries the fee. For PawFleet clinics the trip has `WAITING_CLINIC|` (hidden from walkers) until the clinic accepts; accept/suggest/decline and the owner's accept/cancel call releaseTrip/holdTrip/cancelTrip. Walkers see `components/walker/VetTripTag.tsx` ("VET TRIP · NOT A WALK" + appointment) on Dashboard, My Walks, Schedule, WalkDetail and the request popup.
+- `/privacy-policy` on the website is the static `public/privacy-policy.html` (vercel.json rewrite) so Google's checker can read it; the in-app page is `pages/PrivacyPolicy.tsx`. Keep both in step. Age rule: 13+, under 18 needs a parent/guardian; providers 18+.
+- Account deletion also removes journal entries/photos/voice memos, cycle events, adoption listings, AI usage.
+- SECURITY: old `allow_all` policies let anyone with the anon key read users/dogs/walks/notifications and write walks/dogs/payments. `20261208_lock_anonymous_access.sql` moves every public/anon policy to `authenticated` and revokes anon (behaviour-neutral for logged-in users). Landing stats come from `pf_public_stats()`. Still open: any logged-in account can read/change all rows of those tables; needs proper per-person policies.
+
 ## Pending / Known Issues
 - [ ] iOS: needs a Mac + an **active** Apple Developer account ($99/yr) before `npx cap add ios` + Xcode work can start
 - [ ] WhatsApp OTP: needs the owner to set up a WhatsApp Business API account first
@@ -206,6 +212,7 @@ Source of truth is `supabase/migrations/*.sql`, run manually in the Supabase SQL
 - `20261203_journal_voice.sql` — voice type, audio_url, update policy, journal-audio bucket
 - `20261206_vet_calendar.sql` — `pf_vet_busy` RPC, vets may list pets on Adopt a Pet
 - `20261207_vet_no_double_booking.sql` — one booking per vet per time slot (trigger)
+- `20261208_lock_anonymous_access.sql` — no data access without login; `pf_public_stats()` for the landing page
 
 When adding a new one: write the file, tell the owner the exact SQL to paste into the SQL Editor, and don't assume it's applied until they confirm (there's no automated way to run it from here).
 

@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { isVetTrip, tripWaiting, announceTrip } from '../lib/vetTransport';
 import { isWalker, isGroomer, isTrainer } from '../lib/providers';
 import { canWalkerTakeOpenJob } from '../lib/jobs';
 import { apiUrl, apiPost } from '../lib/api';
@@ -1008,7 +1009,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const dogName = dog?.name || 'their dog';
     const adminIds = data.users.filter(u => u.role === 'admin').map(u => u.id);
 
-    // Vet visit: goes to the chosen clinic (or every vet account), plus walkers if transport was requested.
+    // Vet trip (walker takes the pet to the vet): walkers hear about it once it is open, i.e. straight away
+    // for a clinic not on PawFleet, or when a PawFleet clinic accepts the appointment (see lib/vetTransport).
+    if (isVetTrip(walk)) {
+      if (!tripWaiting(walk)) announceTrip(walk, data.users, sendNotification, dogName);
+      return;
+    }
+
+    // Vet visit: goes to the chosen clinic (or every vet account). Older bookings asked walkers here too.
     if (/^VET BOOKING:/.test(walk.notes ?? '')) {
       const service = (walk.notes ?? '').split('\n')[0].replace('VET BOOKING: ', '');
       const vetIds = walk.walkerId ? [walk.walkerId] : data.users.filter(u => u.role === 'vet').map(u => u.id);

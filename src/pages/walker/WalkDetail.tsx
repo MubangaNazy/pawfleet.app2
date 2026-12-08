@@ -11,6 +11,8 @@ import { walkDogIds, walkDogNames } from '../../lib/multiDog';
 import { useApp } from '../../context/AppContext';
 import { supabase } from '../../lib/supabase';
 import { addDeclinedWalk } from '../../components/ui/WalkRequestPopup';
+import VetTripTag from '../../components/walker/VetTripTag';
+import { isVetTrip } from '../../lib/vetTransport';
 
 async function getGPS(): Promise<{ lat: number; lng: number }> {
   return new Promise(resolve => {
@@ -178,7 +180,7 @@ export default function WalkerWalkDetail() {
         <div className="flex-1">
           <h1 className="text-base font-bold text-ink">Walk Details</h1>
           <p className="text-xs text-ink-muted">
-            {isAvailable ? 'Available to accept' : isAssigned ? (isGrooming ? 'Grooming job assigned to you' : 'Assigned to you') : isActive ? 'Active walk' : 'Completed'}
+            {isAvailable ? 'Available to accept' : isAssigned ? (isGrooming ? 'Grooming job assigned to you' : walk && isVetTrip(walk) ? 'Vet trip assigned to you' : 'Assigned to you') : isActive ? 'Active walk' : 'Completed'}
           </p>
         </div>
         {isGrooming && (
@@ -190,6 +192,7 @@ export default function WalkerWalkDetail() {
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto pb-40 p-4 space-y-4">
+        {walk && <VetTripTag walk={walk} detailed />}
 
         {/* Dog card */}
         <div className="bg-white rounded-2xl border border-surface-border p-5 flex items-center gap-4">
@@ -355,7 +358,7 @@ export default function WalkerWalkDetail() {
                 ) : (
                   <>
                     <CheckCircle2 className="w-5 h-5" />
-                    {isGrooming ? 'Accept Grooming 🛁' : 'Accept Walk'}
+                    {isGrooming ? 'Accept Grooming 🛁' : walk && isVetTrip(walk) ? 'Accept Vet Trip 🏥' : 'Accept Walk'}
                   </>
                 )}
               </button>

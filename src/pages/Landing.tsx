@@ -427,23 +427,18 @@ export default function Landing() {
 
   useEffect(() => {
     // Not needed for first paint: let the page settle before asking for these.
-    const later = setTimeout(() => Promise.all([
-      supabase.from('walks').select('id', { count: 'exact', head: true }).eq('status', 'completed'),
-      supabase.from('users').select('id', { count: 'exact', head: true }).eq('role', 'walker').eq('walker_status', 'active'),
-      supabase.from('walks').select('rating').eq('status', 'completed').not('rating', 'is', null),
-    ]).then(([walksRes, walkersRes, ratingsRes]) => {
-      const walksCount   = walksRes.count  ?? 0;
-      const walkersCount = walkersRes.count ?? 0;
-      const ratings      = (ratingsRes.data ?? []) as { rating: number }[];
-      const avgRating    = ratings.length > 0
-        ? (ratings.reduce((s, r) => s + r.rating, 0) / ratings.length).toFixed(1)
-        : null;
-      setLiveStats({
-        walks:   walksCount   > 0 ? String(walksCount)   : '500+',
-        walkers: walkersCount > 0 ? String(walkersCount) : '50+',
-        rating:  avgRating ?? '4.9',
-      });
-    }).catch(() => {}), 1500);
+    // Three public numbers from pf_public_stats (the tables themselves need a login).
+    const later = setTimeout(() => {
+      supabase.rpc('pf_public_stats').then(({ data, error }) => {
+        const row = !error && Array.isArray(data) ? data[0] as { walks_completed: number; active_walkers: number; avg_rating: number | null } : null;
+        if (!row) return;
+        setLiveStats({
+          walks:   row.walks_completed > 0 ? String(row.walks_completed) : '500+',
+          walkers: row.active_walkers > 0 ? String(row.active_walkers) : '50+',
+          rating:  row.avg_rating != null ? Number(row.avg_rating).toFixed(1) : '4.9',
+        });
+      }, () => {});
+    }, 1500);
     return () => clearTimeout(later);
   }, []);
 

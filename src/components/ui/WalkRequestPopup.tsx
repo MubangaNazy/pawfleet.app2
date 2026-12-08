@@ -3,6 +3,7 @@ import { DollarSign, Calendar, CheckCircle2, XCircle, Smartphone, Banknote, Cred
 import { format } from 'date-fns';
 import { useApp } from '../../context/AppContext';
 import { useNavigate } from 'react-router-dom';
+import VetTripTag from '../walker/VetTripTag';
 
 interface Props {
   walkId: string;
@@ -166,6 +167,7 @@ export default function WalkRequestPopup({ walkId, onDismiss, onDecline }: Props
             </div>
             <div>
               <p className="font-extrabold text-ink text-lg">{dog?.name || 'Unknown Dog'}</p>
+              <VetTripTag walk={walk} />
               {dog?.breed && <p className="text-sm text-ink-muted">{dog.breed}{dog.age ? ` · ${dog.age} yrs` : ''}</p>}
               <p className="text-xs text-ink-muted mt-0.5">Owner: <span className="font-semibold text-ink">{owner?.name}</span></p>
             </div>

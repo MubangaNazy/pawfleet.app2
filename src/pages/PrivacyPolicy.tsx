@@ -107,6 +107,7 @@ const TERMS: Section[] = [
     title: '1. Agreement to Terms',
     body: [
       'By creating a PawFleet account, you agree to these Terms of Service. If you do not agree, please do not use the app.',
+      'You must be at least 13 years old. If you are under 18, a parent or guardian must agree to these terms for you and is responsible for bookings and payments. Walkers, groomers, trainers and other providers must be 18 or older.',
     ],
   },
   {

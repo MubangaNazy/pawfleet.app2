@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Check, ChevronRight, ExternalLink, Loader2, MapPin, MessageCircle, Navigation, Phone, Pin as PinIcon, Search } from 'lucide-react';
 import VetSlotPicker from '../../components/vet/VetSlotPicker';
+import { pickupTimeFor, vetTripNotes } from '../../lib/vetTransport';
 import { vetHours, fetchBusy } from '../../lib/vetSchedule';
 import { VET_SERVICES, vetPrice, hasOwnPrices, vetSedationFee, transportQuote } from '../../lib/vetServices';
 import { dogsTag } from '../../lib/multiDog';
@@ -231,7 +232,7 @@ export default function VetBooking() {
       chosen.lat != null && chosen.lng != null ? `ClinicGeo: ${chosen.lat.toFixed(5)},${chosen.lng.toFixed(5)}` : null,
       chosen.source !== 'pawfleet' ? 'Clinic is not on PawFleet: confirm the slot with them by phone' : null,
       isAggressive   ? `⚠️ Aggressive animal — sedation required (K${sedationFee})` : null,
-      needsTransport ? `🚗 Walker transport requested${trip ? ` (about ${trip.roadKm} km each way, K${transportFee} return)` : ''}` : null,
+      needsTransport ? `🚗 Walker brings the pet: separate vet trip job${trip ? ` (about ${trip.roadKm} km each way, K${transportFee} return)` : ''}` : null,
       `Total: K${total}`,
     ].filter(Boolean).join('\n');
 
@@ -242,11 +243,33 @@ export default function VetBooking() {
       status: 'pending',
       scheduledDate: startsAt.toISOString(),
       duration: slotMinutes,
-      price: total,
-      walkerEarning: transportFee,
+      price: total - transportFee,   // the trip is its own job with its own price
+      walkerEarning: 0,
       notes: note,
       startLocation: needsTransport && loc.pos ? { lat: loc.pos[0], lng: loc.pos[1], address: 'Owner location (pickup for vet transport)' } : undefined,
     });
+    // Walker transport: its own job, linked to this appointment. For a PawFleet clinic it waits (hidden from
+    // walkers) until the clinic accepts, so nobody drives to a time that may still move.
+    if (!res.error && needsTransport && res.walk) {
+      const tripRes = await createWalkAsync({
+        dogId: selectedPet,
+        ownerId: currentUser.id,
+        status: 'pending',
+        scheduledDate: pickupTimeFor(startsAt.toISOString()),
+        duration: Math.max(60, Math.round(((trip?.roadKm ?? 5) * 2 / 25) * 60 + slotMinutes + 15)),
+        price: transportFee,
+        walkerEarning: transportFee,
+        notes: vetTripNotes({
+          service: serviceLabel, clinic: chosen.name, address: chosen.address, phone: chosen.phone,
+          clinicPos: chosen.lat != null && chosen.lng != null ? [chosen.lat, chosen.lng] : null,
+          appointmentISO: startsAt.toISOString(), vetBookingId: res.walk.id, vetId: chosen.vetUserId,
+          roadKm: trip?.roadKm ?? null, dogsTag: selectedPets.length > 1 ? dogsTag(selectedPets) : '',
+          aggressive: isAggressive, waiting: !!chosen.vetUserId,
+        }),
+        startLocation: loc.pos ? { lat: loc.pos[0], lng: loc.pos[1], address: 'Owner location (vet trip pickup)' } : undefined,
+      });
+      if (tripRes.error) console.warn('vet trip job:', tripRes.error);
+    }
     setSubmitting(false);
     if (res.error) {
       if (/PF_SLOT_TAKEN/.test(res.error)) {

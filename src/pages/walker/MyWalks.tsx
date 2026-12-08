@@ -17,6 +17,7 @@ import { useWalkerRefPos } from '../../hooks/useWalkerRefPos';
 import { formatKm } from '../../lib/geo';
 import { Navigation2 } from 'lucide-react';
 import OnlineSwitch from '../../components/walker/OnlineSwitch';
+import VetTripTag from '../../components/walker/VetTripTag';
 
 const CANCEL_REASONS = [
   { id: 'not_home',  label: 'Owner not home',        icon: '🏠' },
@@ -262,6 +263,7 @@ export default function WalkerMyWalks() {
                     </div>
                     <div>
                       <h3 className="font-semibold text-ink text-base">{walkDogNames(walk, data.dogs, 'Unknown Dog')}</h3>
+                      <VetTripTag walk={walk} />
                       {dog?.breed && <p className="text-xs text-ink-muted">{dog.breed}</p>}
                       <p className="text-xs text-ink-muted mt-0.5">Owner: {owner?.name}</p>
                       {(walk as any)._distKm != null && (

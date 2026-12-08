@@ -192,6 +192,10 @@ See `docs/REALIGNMENT.md` for the diagnosis, system map and two-phone test.
 - Vet trips: `/walker/nav/:id` renders `pages/walker/VetTripNav.tsx` (WalkerNav branches on `isVetTrip`; LiveWalk redirects vet trips there). Steps: pickup (pickup photo, `startWalk`) → clinic ("Arrived", notifies owner + clinic) → visit → home ("finish trip" = `endWalk` with the trail). Step kept in `pf_vettrip_leg_<id>`. After pickup the walk session runs with `noPlan` (no walking loop) and shares the current leg route with the owner.
 - Shop deliveries: Orders → "Navigate to customer" → `/shopowner/deliver/:orderId` (`pages/shopowner/DeliveryNav.tsx`). Uses the buyer's GPS point (`lat`/`lng` in the shop_order notification data, saved when they tap "use my location" in Cart) or geocodes the typed address.
 
+## Auth deadlock (2026-12-08)
+- Never `await` a Supabase call inside `supabase.auth.onAuthStateChange`: the callback runs while the auth lock is held and the call waits for the same lock, freezing every request ("We can't reach PawFleet", seen when adding a pet). The listener in AppContext defers its profile work with `setTimeout(…, 0)` (`handleSignedIn`). It froze from 2026-12-07, when INITIAL_SESSION started triggering that work.
+- `20261208_lock_anonymous_access.sql` **has been run** (checked 2026-12-08: anon gets 401 on users/dogs, `pf_public_stats` works).
+
 ## Pending / Known Issues
 - [ ] iOS: needs a Mac + an **active** Apple Developer account ($99/yr) before `npx cap add ios` + Xcode work can start
 - [ ] WhatsApp OTP: needs the owner to set up a WhatsApp Business API account first

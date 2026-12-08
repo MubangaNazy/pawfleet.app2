@@ -11,6 +11,7 @@ import { identifyUser, clearUser, trackEvent } from '../lib/monitoring';
 import { goOffline } from '../lib/liveTracking';
 import { OFFLINE_MESSAGE, isNetworkFailure, sessionState, withTimeout as guardTimeout } from '../lib/netguard';
 import { shrinkDataUrl } from '../lib/image';
+import type { User as AuthUser } from '@supabase/supabase-js';
 import { noWalkerDue, noWalkerMessage, NO_WALKER_LINE } from '../lib/noWalker';
 
 // Fire-and-forget transactional email. Never awaited by a caller — an email hiccup must never block
@@ -384,11 +385,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // ── Auth state change ────────────────────────────────────────
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      // INITIAL_SESSION: arriving straight back from Google, the session can be read before this listener exists.
-      const fresh = event === 'SIGNED_IN' || (event === 'INITIAL_SESSION' && !localStorage.getItem('pawfleet_user'));
-      if (fresh && session?.user) {
-        const authUser = session.user;
+    // Supabase runs this callback while it holds its auth lock. Any database call made inside it waits for
+    // that same lock, so awaiting one here froze every request in the app (pets, bookings: "We can't reach
+    // PawFleet"). The profile work therefore runs just after the callback returns (setTimeout 0).
+    const handleSignedIn = async (authUser: AuthUser) => {
         loadData();
         let { data: row } = await supabase.from('users').select('*').eq('id', authUser.id).maybeSingle();
         // First Google sign-in: no profile yet, so make an owner account from the Google name and photo.
@@ -412,6 +412,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setCurrentUser(user);
           localStorage.setItem('pawfleet_user', JSON.stringify(user));
         }
+    };
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      // INITIAL_SESSION: arriving straight back from Google, the session can be read before this listener exists.
+      const fresh = event === 'SIGNED_IN' || (event === 'INITIAL_SESSION' && !localStorage.getItem('pawfleet_user'));
+      if (fresh && session?.user) {
+        const authUser = session.user;
+        setTimeout(() => { handleSignedIn(authUser).catch(err => console.error('sign-in profile:', err)); }, 0);
       } else if (event === 'SIGNED_OUT') {
         setCurrentUser(null);
         localStorage.removeItem('pawfleet_user');

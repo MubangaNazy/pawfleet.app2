@@ -149,8 +149,11 @@ export default function DogTraining() {
             {(['small', 'large'] as const).map(size => (
               <button key={size} onClick={() => setDogSize(size)}
                 className={`flex flex-col items-center gap-2 py-5 rounded-2xl border-2 transition-all ${dogSize === size ? 'border-primary bg-primary/10' : 'border-[#DDE9E2] hover:bg-surface-hover'}`}>
-                <img src={size === 'small' ? '/images/training/small-dog.webp' : '/images/training/large-dog.webp'} alt=""
-                  className={`w-20 h-20 rounded-full object-cover shadow-sm ${dogSize === size ? 'ring-4 ring-primary/30' : ''}`} />
+                <span className="relative h-24 w-24 flex items-end justify-center">
+                  <span className={`absolute inset-x-1 bottom-0 h-16 rounded-full ${dogSize === size ? 'bg-primary/20' : 'bg-[#EBF5EF]'}`} />
+                  <img src={size === 'small' ? '/images/training/small-dog-cut.webp' : '/images/training/large-dog-cut.webp'} alt=""
+                    className="relative h-full w-auto object-contain drop-shadow-md" />
+                </span>
                 <div className="text-center">
                   <p className={`text-sm font-extrabold ${dogSize === size ? 'text-primary' : 'text-ink'}`}>
                     {size === 'small' ? 'Small dog' : 'Large dog'}

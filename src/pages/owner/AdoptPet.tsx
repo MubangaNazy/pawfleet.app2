@@ -21,8 +21,8 @@ type SizeFilter = 'any' | 'small' | 'medium' | 'large';
 
 const CHIPS: { id: Chip; label: string; img?: string; icon?: string }[] = [
   { id: 'all', label: 'All', icon: '🐾' },
-  { id: 'dog', label: 'Dogs', img: '/images/adopt/dog.webp' },
-  { id: 'puppy', label: 'Puppies', img: '/images/adopt/puppy.webp' },
+  { id: 'dog', label: 'Dogs', img: '/images/adopt/dog-cut.webp' },
+  { id: 'puppy', label: 'Puppies', img: '/images/adopt/puppy-cut.webp' },
   { id: 'other', label: 'Other pets', icon: '🐰' },
   { id: 'favs', label: 'Saved', icon: '❤️' },
 ];
@@ -169,7 +169,7 @@ export default function AdoptPet() {
             <button key={c.id} onClick={() => setChip(c.id)} className="shrink-0 flex flex-col items-center gap-1.5 w-[68px]">
               <span className={`w-[66px] h-[66px] rounded-full overflow-hidden flex items-center justify-center text-2xl transition-all ${on ? 'shadow-lg scale-105' : 'bg-white border border-surface-border'}`}
                 style={on ? { background: 'linear-gradient(135deg,#52B788,#2B8A50)' } : undefined}>
-                {c.img ? <img src={c.img} alt="" className={`w-full h-full object-cover ${on ? 'ring-[3px] ring-inset ring-white/70' : ''}`} /> : c.icon}
+                {c.img ? <img src={c.img} alt="" className="w-[96%] max-w-none h-auto translate-y-[24%]" /> : c.icon}
               </span>
               <span className={`text-xs font-bold ${on ? 'text-[#1B4332]' : 'text-ink-muted'}`}>{c.label}</span>
             </button>

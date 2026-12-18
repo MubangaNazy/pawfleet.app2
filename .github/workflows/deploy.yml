@@ -1,0 +1,29 @@
+# Deploys the website to Vercel from GitHub's servers.
+# Runs on every push to main, or by hand from the Actions tab ("Run workflow").
+# Needs the repo secret VERCEL_TOKEN (vercel.com/account/tokens).
+name: Deploy to Vercel
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: vercel-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_ORG_ID: team_sQBoC3rUxLbRE7uj6mmlRLTy
+      VERCEL_PROJECT_ID: prj_PHHBJfajaEf6qnkV8udNUNZ42xgd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --global vercel@latest
+      - run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+      - run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+      - run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}

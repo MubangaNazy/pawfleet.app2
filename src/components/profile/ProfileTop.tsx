@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { isBlocked } from '../../lib/safety';
 import { Pencil, MoreVertical, Plus, MapPin, Star, Dog as DogIcon, ArrowRight } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useMyLocation } from '../../hooks/useMyLocation';
@@ -31,7 +32,7 @@ export default function ProfileTop({ onEdit }: { onEdit: () => void }) {
     const nearest = (list: User[]) => list.map(withKm).sort((a, b) => (a.km ?? 1e9) - (b.km ?? 1e9))[0];
     const out: { kind: 'vet' | 'groom'; u: User; km: number | null; rating: number | null }[] = [];
     const ratingOf = (id: string) => providerRating(id).avg;
-    const vet = nearest(data.users.filter(u => u.role === 'vet'));
+    const vet = nearest(data.users.filter(u => u.role === 'vet' && !isBlocked(u.id)));
     if (vet) out.push({ kind: 'vet', ...vet, rating: ratingOf(vet.u.id) });
     const groom = nearest(data.users.filter(u => isGroomer(u)));
     if (groom) out.push({ kind: 'groom', ...groom, rating: ratingOf(groom.u.id) });

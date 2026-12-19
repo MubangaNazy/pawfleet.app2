@@ -22,6 +22,17 @@ export default async function handler(req, res) {
   if (!/^[0-9a-f-]{36}$/i.test(userId) || !title) return res.status(400).json({ error: 'userId and title required' });
   if (userId === caller.id) return res.status(200).json({ sent: false, reason: 'self' });
 
+  // Same rule as the notifications table (pf_safety_notify): no messages or new jobs between people who
+  // blocked each other, unless they have a booking under way.
+  const me = caller.id;
+  if (['chat_message', 'walk_photo', 'walk_booked', 'shop_message'].includes(data.type)) {
+    const blocks = await adminJson(`/rest/v1/user_blocks?or=(and(blocker_id.eq.${me},blocked_id.eq.${userId}),and(blocker_id.eq.${userId},blocked_id.eq.${me}))&select=blocker_id&limit=1`);
+    if (blocks.length) {
+      const open = await adminJson(`/rest/v1/walks?status=in.(assigned,active)&or=(and(owner_id.eq.${me},walker_id.eq.${userId}),and(owner_id.eq.${userId},walker_id.eq.${me}))&select=id&limit=1`);
+      if (!open.length) return res.status(200).json({ sent: false, reason: 'not allowed' });
+    }
+  }
+
   const rows = await adminJson(`/rest/v1/users?id=eq.${userId}&select=fcm_token`);
   const token = rows[0]?.fcm_token;
   if (!token) return res.status(200).json({ sent: false, reason: 'no device' });

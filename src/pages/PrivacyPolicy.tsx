@@ -9,7 +9,7 @@ const PRIVACY: Section[] = [
     title: '1. Information We Collect',
     body: [
       'Account information: name, phone number, and email address when you register.',
-      'Location data: GPS coordinates collected during active dog walks to provide live tracking. Location is only shared between the booked owner and walker for that walk.',
+      'Location data: used to find walkers, clinics and shops near you and to follow walks live. A walker\'s live location is shared while they are online or on a job. The route of a finished walk is kept with that walk.',
       'Pet information: dog names, breeds, ages, and any notes you add to dog profiles.',
       'Payment information: mobile money phone numbers used to initiate payments. We do not store card numbers or PIN codes.',
       'Usage data: pages visited and actions taken within the app, used only to improve the service.',
@@ -55,7 +55,7 @@ const PRIVACY: Section[] = [
     body: [
       'All data is transmitted over HTTPS.',
       'Passwords are stored using industry-standard hashing via Supabase Auth — we never store plain-text passwords.',
-      'Location data is only retained for the duration of an active walk session.',
+      'Safety reports: if you report a chat, post or person we receive your report and a copy of what you reported (for a chat, its last 20 messages). Only PawFleet admins can read reports. They may be kept after an account is deleted so we can investigate incidents.',
       'You can delete your account and personal data yourself in the app (Profile, then Delete my account), or follow the steps at www.pawfleetapp.com/delete-account, or contact us at pawfleetapp@gmail.com.',
     ],
   },
@@ -170,7 +170,7 @@ const TERMS: Section[] = [
     title: '8. Changes to Terms',
     body: [
       'We may update these Terms from time to time. Continued use of the app after changes constitutes acceptance.',
-      'Last updated: 4 July 2026.',
+      'Last updated: 19 December 2026.',
     ],
   },
 ];
@@ -206,7 +206,7 @@ export default function PrivacyPolicy() {
             <span className="text-2xl">🔒</span>
           </div>
           <h1 className="text-3xl font-extrabold" style={{ color: '#1B4332' }}>Privacy & Terms</h1>
-          <p className="text-sm" style={{ color: '#777' }}>PawFleet · Lusaka, Zambia · Last updated 4 July 2026</p>
+          <p className="text-sm" style={{ color: '#777' }}>PawFleet · Lusaka, Zambia · Last updated 19 December 2026</p>
         </div>
 
         {/* Jump links */}

@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { MessageCircle, Send, Heart, Camera, X, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { supabase } from '../lib/supabase';
+import { useBlocks } from '../lib/safety';
+import { SafetyButton } from '../components/safety/SafetySheet';
 
 interface PostComment {
   id: string;
@@ -49,6 +51,10 @@ const initials = (name: string) => name.split(' ').map(n => n[0]).join('').slice
 export default function Community() {
   const { currentUser } = useApp();
   const [posts, setPosts] = useState<CommunityPost[]>([]);
+  const blocks = useBlocks();
+  const visiblePosts = posts.filter(p => !blocks.has(p.author_id));
+  // Blocked people's comments are only hidden on screen: saving a comment must keep the full list.
+  const visibleComments = (p: CommunityPost) => (p.comments || []).filter(c => !blocks.has(c.author_id));
   const [draft, setDraft] = useState('');
   const [posting, setPosting] = useState(false);
   const [postError, setPostError] = useState('');
@@ -195,7 +201,7 @@ export default function Community() {
       setPosts(prev => prev.filter(p => p.id !== optimisticId));
       setDraft(savedDraft);
       if (error.code === '42501' || error.message?.includes('policy')) {
-        setPostError('Permission denied. Ask admin to run: ALTER TABLE community_posts ENABLE ROW LEVEL SECURITY; CREATE POLICY "cp_all" ON community_posts FOR ALL TO authenticated USING (true) WITH CHECK (true);');
+        setPostError("Your account can't post right now. Please contact PawFleet if you think this is a mistake.");
       } else {
         setPostError(`Post failed: ${error.message}`);
       }
@@ -203,6 +209,7 @@ export default function Community() {
   };
 
   const deletePost = async (postId: string) => {
+    if (!confirm('Delete this post?')) return;
     setPosts(prev => prev.filter(p => p.id !== postId));
     await supabase.from('community_posts').delete().eq('id', postId);
   };
@@ -229,7 +236,13 @@ export default function Community() {
     const updated = [...(post.comments || []), newComment];
     setPosts(prev => prev.map(p => p.id === post.id ? { ...p, comments: updated } : p));
     setCommentDrafts(prev => ({ ...prev, [post.id]: '' }));
-    await supabase.from('community_posts').update({ comments: updated }).eq('id', post.id);
+    // A restricted account updates no rows and gets no error, so ask for the row back to know it was saved.
+    const { data: saved, error } = await supabase.from('community_posts').update({ comments: updated }).eq('id', post.id).select('id');
+    if (error || !saved?.length) {
+      setPosts(prev => prev.map(p => p.id === post.id ? { ...p, comments: post.comments } : p));
+      setCommentDrafts(prev => ({ ...prev, [post.id]: text }));
+      setPostError('Your comment was not posted. Please try again.');
+    }
     setSubmittingComment(null);
   };
 
@@ -321,16 +334,16 @@ export default function Community() {
         )}
 
         {/* Feed */}
-        {loading && posts.length === 0 ? (
+        {loading && visiblePosts.length === 0 ? (
           <div className="py-16 text-center text-sm text-ink-muted">Loading posts…</div>
-        ) : posts.length === 0 && dbReady !== false ? (
+        ) : visiblePosts.length === 0 && dbReady !== false ? (
           <div className="py-16 text-center">
             <MessageCircle className="w-10 h-10 text-ink-muted mx-auto mb-3 opacity-30" />
             <p className="text-sm font-bold text-ink mb-1">Be the first to post</p>
             <p className="text-xs text-ink-muted">Share a walk photo, tip, or hello</p>
           </div>
         ) : (
-          posts.map(post => {
+          visiblePosts.map(post => {
             const liked = currentUser && (post.liked_by || []).includes(currentUser.id);
             return (
               <div key={post.id} className="bg-white rounded-2xl border border-surface-border overflow-hidden">
@@ -350,8 +363,11 @@ export default function Community() {
                     </div>
                     <p className="text-[10px] text-ink-muted">{timeAgo(post.created_at)}</p>
                   </div>
-                  {currentUser?.id === post.author_id && (
-                    <button onClick={() => deletePost(post.id)}
+                  {currentUser && currentUser.id !== post.author_id && (
+                    <SafetyButton target={{ type: 'post', userId: post.author_id, name: post.author_name, contentId: post.id }} />
+                  )}
+                  {(currentUser?.id === post.author_id || currentUser?.role === 'admin') && (
+                    <button onClick={() => deletePost(post.id)} aria-label="Delete post"
                       className="w-7 h-7 flex items-center justify-center rounded-xl text-red-400 hover:bg-red-50 transition-colors">
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -378,7 +394,7 @@ export default function Community() {
                   <button onClick={() => toggleComments(post.id)}
                     className="flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg text-ink-muted hover:bg-surface-secondary transition-colors">
                     <MessageCircle className="w-3.5 h-3.5" />
-                    {(post.comments?.length || 0) > 0 ? post.comments!.length : 'Comment'}
+                    {visibleComments(post).length > 0 ? visibleComments(post).length : 'Comment'}
                     {expandedComments.has(post.id) ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                   </button>
                 </div>
@@ -386,7 +402,7 @@ export default function Community() {
                 {/* Comments */}
                 {expandedComments.has(post.id) && (
                   <div className="px-3.5 pb-3 space-y-2 border-t border-surface-border pt-2">
-                    {(post.comments || []).map(c => (
+                    {visibleComments(post).map(c => (
                       <div key={c.id} className="flex gap-2 items-start">
                         <div className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[9px] font-bold shrink-0"
                           style={{ background: 'linear-gradient(135deg,#1B4332,#2B8A50)' }}>
@@ -396,6 +412,9 @@ export default function Community() {
                           <p className="text-[10px] font-bold text-ink">{c.author_name}</p>
                           <p className="text-xs text-ink-secondary leading-relaxed">{c.text}</p>
                         </div>
+                        {currentUser && currentUser.id !== c.author_id && (
+                          <SafetyButton small target={{ type: 'comment', userId: c.author_id, name: c.author_name, contentId: `${post.id}:${c.id}` }} />
+                        )}
                       </div>
                     ))}
                     {currentUser && (

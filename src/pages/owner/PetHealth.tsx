@@ -7,6 +7,7 @@ import { useApp } from '../../context/AppContext';
 import { useShop, ShopProduct } from '../../context/ShopContext';
 import { supabase } from '../../lib/supabase';
 import type { Dog } from '../../types';
+import SafetySheet from '../../components/safety/SafetySheet';
 import JournalOverview, { BehaviourSheet, type Behaviour } from '../../components/pets/JournalOverview';
 import JournalCalendar, { dayKey } from '../../components/pets/JournalCalendar';
 import VoiceMemoSheet from '../../components/pets/VoiceMemoSheet';
@@ -141,6 +142,7 @@ export default function PetHealth() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showAIModal, setShowAIModal] = useState(false);
   const [aiDraft, setAIDraft] = useState('');
+  const [reportAI, setReportAI] = useState('');
   const [aiThinking, setAIThinking] = useState(false);
   const [aiResult, setAIResult] = useState('');
   const [addType, setAddType] = useState<EntryType>('note');
@@ -650,6 +652,7 @@ export default function PetHealth() {
                         {entry.aiResponse && (
                           <div className="mt-2 px-3 py-2 rounded-xl text-xs leading-relaxed" style={{ background: '#F5F3FF', color: '#5B21B6', borderLeft: '3px solid #7C3AED' }}>
                             <span className="font-bold">✨ AI: </span>{entry.aiResponse}
+                            <button type="button" onClick={() => setReportAI(entry.aiResponse!)} className="block mt-1 py-1 text-[11px] font-semibold underline">Report this answer</button>
                           </div>
                         )}
                       </div>
@@ -1073,6 +1076,7 @@ export default function PetHealth() {
         </div>
       )}
 
+      {reportAI && <SafetySheet start="report" target={{ type: 'ai_answer', text: reportAI }} onClose={() => setReportAI('')} />}
     </div>
   );
 }

@@ -4,6 +4,8 @@ import { useApp } from '../context/AppContext';
 import { format, isToday, isYesterday } from 'date-fns';
 import { MessageCircle, ArrowLeft, ChevronRight, Search, UserPlus } from 'lucide-react';
 import { refreshDirectMessages, useDirectInbox } from '../lib/directMessages';
+import { useBlocks } from '../lib/safety';
+import BlockedPeople from '../components/safety/BlockedPeople';
 
 type Tab = 'messages' | 'walks' | 'people';
 
@@ -16,6 +18,7 @@ export default function ChatInbox() {
   const { data, currentUser } = useApp();
   const navigate = useNavigate();
   const inbox = useDirectInbox(currentUser?.id);
+  const blocks = useBlocks();
   const [tab, setTab] = useState<Tab>('messages');
   const [search, setSearch] = useState('');
 
@@ -41,7 +44,7 @@ export default function ChatInbox() {
 
   // All users except self, filtered by search
   const allUsers = data.users.filter(u =>
-    u.id !== currentUser.id &&
+    u.id !== currentUser.id && !blocks.has(u.id) &&
     (search === '' ||
       u.name?.toLowerCase().includes(search.toLowerCase()) ||
       u.email?.toLowerCase().includes(search.toLowerCase()))
@@ -233,6 +236,7 @@ export default function ChatInbox() {
           </div>
 
           <div className="flex-1 px-4 pb-4 space-y-2 overflow-y-auto">
+            <BlockedPeople />
             {allUsers.length === 0 ? (
               <div className="text-center py-16">
                 <p className="text-4xl mb-3">🔍</p>

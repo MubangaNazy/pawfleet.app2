@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Map, ListChecks, PlusCircle,
   Users, UserCog, CreditCard, Activity, DollarSign, Clock,
   LogOut, X, Dog, ChevronRight, Scissors, ShoppingBag, User, Calendar, Bell, Package, TrendingUp, History, Trophy, Stethoscope, ClipboardList,
-  GraduationCap, Store, ClipboardCheck, Route, Heart, MessageCircle,
+  GraduationCap, Store, ClipboardCheck, Route, Heart, MessageCircle, Flag,
 } from 'lucide-react';
 import PawFleetLogo from '../ui/PawFleetLogo';
 import { useApp } from '../../context/AppContext';
@@ -29,6 +29,7 @@ const adminNav = [
   { to: '/admin/partners',    icon: Stethoscope,     label: 'Vets & Shop Owners' },
   { to: '/admin/applications', icon: ClipboardCheck, label: 'Applications' },
   { to: '/admin/adoptions',   icon: Store,           label: 'Adoptions' },
+  { to: '/admin/reports',     icon: Flag,            label: 'Reports' },
   { to: '/admin/history',     icon: History,         label: 'Notification & Email History' },
   { to: '/admin/analytics',   icon: Activity,        label: 'Analytics' },
   { to: '/admin/profit',      icon: TrendingUp,      label: 'Profit Management' },

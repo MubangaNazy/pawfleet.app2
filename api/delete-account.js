@@ -121,6 +121,8 @@ export default async function handler(req, res) {
     await soft('heat and pregnancy records', () => del(`dog_cycle_events?owner_id=eq.${uid}`));
     await soft('adoption listings', () => del(`adoption_listings?lister_id=eq.${uid}`));
     await soft('AI usage', () => del(`ai_usage?user_id=eq.${uid}`));
+    await soft('block list', () => del(`user_blocks?or=(blocker_id.eq.${uid},blocked_id.eq.${uid})`));
+    // Safety reports (user_reports) stay, so deleting an account can't wipe the record of an incident.
 
     // 5. The profile row itself stays (bookings point at it) but holds nothing about the person.
     const wipe = {

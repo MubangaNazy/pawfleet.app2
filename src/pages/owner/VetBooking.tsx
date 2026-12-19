@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { isBlocked } from '../../lib/safety';
 import { ArrowLeft, Check, ChevronRight, ExternalLink, Loader2, MapPin, MessageCircle, Navigation, Phone, Pin as PinIcon, Search } from 'lucide-react';
 import VetSlotPicker from '../../components/vet/VetSlotPicker';
 import { pickupTimeFor, vetTripNotes } from '../../lib/vetTransport';
@@ -128,7 +129,7 @@ export default function VetBooking() {
     const seen = (name: string, lat: number | null, lng: number | null) => out.some(c =>
       norm(c.name) === norm(name) || (lat != null && lng != null && c.lat != null && c.lng != null && haversineKm([c.lat, c.lng], [lat, lng]) < 0.15));
 
-    data.users.filter(u => u.role === 'vet').forEach(u => {
+    data.users.filter(u => u.role === 'vet' && !isBlocked(u.id)).forEach(u => {
       const has = isValidCoord(u.serviceLat, u.serviceLng);
       out.push({
         id: `pf-${u.id}`, name: u.businessName || u.name, address: u.businessAddress || 'PawFleet verified vet',

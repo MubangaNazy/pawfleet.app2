@@ -1,4 +1,5 @@
 import type { User, ServiceKey, ApprovalStatus } from '../types';
+import { isBlocked } from './safety';
 
 // Walkers, groomers and trainers share one provider account (role 'walker' in the database) so they
 // all use the same jobs, chat and live tracking. What each person may actually do is decided by a
@@ -18,9 +19,9 @@ export function approval(u: User | null | undefined, key: ServiceKey): ApprovalS
 
 const accountActive = (u: User) => !u.walkerStatus || u.walkerStatus === 'active';
 
-/** Approved provider for a service, with an active account. */
+/** Approved provider for a service, with an active account. People I blocked never count, so no list offers them. */
 export function isApproved(u: User | null | undefined, key: ServiceKey): boolean {
-  if (!u) return false;
+  if (!u || isBlocked(u.id)) return false;
   if (key === 'breeder') return approval(u, 'breeder') === 'approved';
   return u.role === 'walker' && accountActive(u) && approval(u, key) === 'approved';
 }

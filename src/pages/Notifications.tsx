@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, CheckCheck, ArrowLeft, MapPin, CreditCard, UserPlus, CheckCircle, XCircle, ShoppingBag, ChevronRight, Star, X, Heart } from 'lucide-react';
+import { Bell, CheckCheck, ArrowLeft, MapPin, CreditCard, UserPlus, CheckCircle, XCircle, ShoppingBag, ChevronRight, Star, X, Heart, Flag } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { AppNotification } from '../types';
 import { format } from 'date-fns';
 
 const TYPE_META: Record<string, { icon: React.ReactNode; color: string; bg: string }> = {
+  user_report:     { icon: <Flag className="w-4 h-4" />,        color: '#DC2626', bg: '#FEF2F2' },
   walk_booked:     { icon: <MapPin className="w-4 h-4" />,      color: '#2B8A50', bg: '#EBF5EF' },
   walk_accepted:   { icon: <CheckCircle className="w-4 h-4" />, color: '#2B8A50', bg: '#EBF5EF' },
   walk_started:    { icon: <MapPin className="w-4 h-4" />,      color: '#3B82F6', bg: '#EFF6FF' },
@@ -144,6 +145,7 @@ export default function NotificationsPage() {
 
     const walkId = notif.data?.walkId;
     const role = currentUser?.role;
+    if (notif.type === 'user_report' && role === 'admin') { navigate('/admin/reports'); return; }
     if (notif.type === 'plan_renewal' && notif.data?.url && role === 'owner') { navigate(notif.data.url); return; }
     if (notif.type === 'lost_dog' && notif.data?.lat && notif.data?.lng) {
       window.open(`https://maps.google.com/?q=${notif.data.lat},${notif.data.lng}`, '_blank', 'noopener');
@@ -181,6 +183,7 @@ export default function NotificationsPage() {
     const role = currentUser?.role;
     if (notif.type === 'plan_renewal' && notif.data?.url && role === 'owner') return true;
     if (notif.type === 'vet_update') return true;
+    if (notif.type === 'user_report' && role === 'admin') return true;
     if (notif.type === 'walk_cancelled' && notif.data?.reason === 'no_walker' && role === 'owner') return true;
     if (notif.type === 'lost_dog' && notif.data?.lat) return true;
     if (notif.type === 'chat_message' && notif.data?.fromUserId) return true;

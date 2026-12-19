@@ -6,6 +6,7 @@ import { sendWalkPhoto } from '../lib/walkPhotos';
 import { supabase } from '../lib/supabase';
 import { useApp } from '../context/AppContext';
 import { format } from 'date-fns';
+import { SafetyButton } from '../components/safety/SafetySheet';
 
 interface Message {
   id: string;
@@ -169,7 +170,7 @@ export default function Chat() {
       // Roll back optimistic message
       setMessages(prev => prev.filter(m => m.id !== tempId));
       setText(msg);
-      setSendError('Message not sent. Check your connection and try again.');
+      setSendError(error.code === '42501' ? `You can't send messages to ${otherName} any more.` : 'Message not sent. Check your connection and try again.');
       setTimeout(() => setSendError(''), 5000);
       return;
     }
@@ -254,6 +255,7 @@ export default function Chat() {
             <Phone className="w-4 h-4" />
           </a>
         )}
+        {otherPerson && walkId && <SafetyButton target={{ type: 'walk_chat', userId: otherPerson.id, name: otherName, contentId: walkId }} />}
       </div>
 
       {/* Messages */}

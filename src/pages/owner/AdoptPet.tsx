@@ -8,6 +8,7 @@ import ApplicationForm from '../../components/apply/ApplicationForm';
 import { useApp } from '../../context/AppContext';
 import BreedPicker from '../../components/ui/BreedPicker';
 import { isBreeder } from '../../lib/providers';
+import SafetySheet from '../../components/safety/SafetySheet';
 import { uploadDataUrlToStorage } from '../../lib/image';
 import { prepareImage } from '../../lib/image';
 import {
@@ -391,6 +392,7 @@ function ListingSheet({ listing: l, fav, onFav, isMine, onAdopted, onRemove, onC
   listing: AdoptionListing; fav: boolean; onFav: () => void; isMine: boolean;
   onAdopted: () => void; onRemove: () => void; onClose: () => void;
 }) {
+  const [reporting, setReporting] = useState(false);
   const sex = l.sex === 'male' ? 'Male' : l.sex === 'female' ? 'Female' : 'Unknown';
   const tiles: { k: string; v: string; bg: string; fg: string }[] = [
     { k: 'Sex', v: sex, bg: '#E6E1F7', fg: '#4C3D8F' },
@@ -447,6 +449,8 @@ function ListingSheet({ listing: l, fav, onFav, isMine, onAdopted, onRemove, onC
           </div>
 
           {!isMine && <p className="text-[11px] text-ink-muted leading-relaxed">Meet in a safe public place, and never send money before you have met the pet.</p>}
+          {!isMine && <button type="button" onClick={() => setReporting(true)} className="py-2 text-xs font-semibold text-danger underline">Report this listing</button>}
+          {reporting && <SafetySheet start="report" target={{ type: 'listing', userId: l.listerId, contentId: l.id }} onClose={() => setReporting(false)} />}
         </div>
 
         {/* Action bar */}

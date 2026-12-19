@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import { isBlocked, onBlocksChange } from './safety';
 
 /**
  * Inbox for person-to-person chat. Loads every conversation the signed-in user is part of,
@@ -29,7 +30,7 @@ function recompute() {
   const byOther = new Map<string, DmRow[]>();
   rows.forEach(r => {
     const o = otherOf(r);
-    if (!o) return;
+    if (!o || isBlocked(o)) return;
     (byOther.get(o) ?? byOther.set(o, []).get(o)!).push(r);
   });
   const conversations: Conversation[] = [];
@@ -45,6 +46,8 @@ function recompute() {
   snapshot = { conversations, unreadTotal, loaded };
   listeners.forEach(f => f());
 }
+
+onBlocksChange(recompute); // blocked people leave the inbox and the unread count
 
 export async function refreshDirectMessages() {
   if (!uid) return;

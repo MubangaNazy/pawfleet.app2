@@ -7,6 +7,7 @@ import { ToastProvider } from './components/ui/Toast';
 import SplashScreen from './components/SplashScreen';
 import WalkingDog from './components/WalkingDog';
 import AndroidBackButton from './components/AndroidBackButton';
+import { SafetyHost } from './components/safety/SafetySheet';
 // Login / Register / Landing are needed immediately — keep static
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -24,6 +25,7 @@ const AdminPayments    = lazy(() => import('./pages/admin/Payments'));
 const AdminShopManager = lazy(() => import('./pages/admin/ShopManager'));
 const AdminPartners    = lazy(() => import('./pages/admin/Partners'));
 const AdminAdoptions   = lazy(() => import('./pages/admin/Adoptions'));
+const AdminReports     = lazy(() => import('./pages/admin/Reports'));
 const AdminApplications = lazy(() => import('./pages/admin/Applications'));
 const AdminTrails       = lazy(() => import('./pages/admin/Trails'));
 const PlanCheckout      = lazy(() => import('./pages/owner/PlanCheckout'));
@@ -272,6 +274,7 @@ function AppRoutes() {
         <Route path="shop"        element={<AdminShopManager />} />
         <Route path="partners"    element={<AdminPartners />} />
         <Route path="adoptions"   element={<AdminAdoptions />} />
+        <Route path="reports"     element={<AdminReports />} />
         <Route path="applications" element={<AdminApplications />} />
         <Route path="groomers" element={<AdminApplications key="grooming" lock="grooming" title="Groomers" intro="Everyone who grooms on PawFleet: individuals, grooming businesses and walkers who also groom. Approve applications and see each groomer's answers." />} />
         <Route path="trainers" element={<AdminApplications key="training" lock="training" title="Trainers" intro="Dog trainers: their experience, methods and references. Only approved trainers get training requests." />} />
@@ -408,6 +411,7 @@ export default function App() {
     <BrowserRouter>
       <AndroidBackButton />
       <AppProvider>
+        <SafetyHost />
         <CartProvider>
           <ShopProvider>
             <ToastProvider>

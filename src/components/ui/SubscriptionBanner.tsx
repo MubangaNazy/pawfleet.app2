@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { AlertTriangle, CheckCircle2, Clock, X, Smartphone, ArrowLeft, Loader2, Building2 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import { useApp } from '../../context/AppContext';
 import type { User } from '../../types';
 import { differenceInDays, parseISO, addDays, addMonths, format } from 'date-fns';
@@ -426,6 +427,9 @@ export default function SubscriptionBanner({ onlyWhenUrgent = false }: Subscript
   const [showModal, setShowModal] = useState(false);
   const [dismissed, setDismissed] = useState(false);
 
+  // Google Play wants in-app subscriptions to go through its own billing, and does not allow pointing people
+  // to another way to pay. So the installed app shows nothing here; subscriptions are paid on the website.
+  if (Capacitor.isNativePlatform()) return null;
   if (!currentUser) return null;
   if (!['walker', 'shopowner', 'vet'].includes(currentUser.role)) return null;
 

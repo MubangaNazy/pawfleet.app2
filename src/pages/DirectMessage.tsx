@@ -7,6 +7,8 @@ import { useApp } from '../context/AppContext';
 import { markDirectRead } from '../lib/directMessages';
 import { OFFLINE_MESSAGE, isNetworkFailure, sessionState } from '../lib/netguard';
 import { format } from 'date-fns';
+import { useBlocks } from '../lib/safety';
+import SafetySheet, { SafetyButton } from '../components/safety/SafetySheet';
 
 interface DM {
   id: string;
@@ -76,6 +78,8 @@ export default function DirectMessage() {
   const [listening, setListening] = useState(false);
   const [selectedMsgId, setSelectedMsgId] = useState<string | null>(null);
   const [showSetup, setShowSetup] = useState(false);
+  const [unblocking, setUnblocking] = useState(false);
+  const blocked = useBlocks().has(otherUserId ?? '');
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
@@ -185,7 +189,7 @@ export default function DirectMessage() {
         setText(msg);
         setDbMissing(true);
       } else if (error.code === '42501') {
-        fail('Messaging is not switched on for your account yet. Ask an admin to run the chat setup SQL.');
+        fail(`You can't send messages to ${otherName}.`);
       } else if (error.code === '23503') {
         fail('This person could not be found. They may not have finished creating their account.');
       } else {
@@ -241,6 +245,7 @@ export default function DirectMessage() {
           )}
         </div>
         {chatBg.button}
+        {otherUserId && cid && <SafetyButton target={{ type: 'direct_chat', userId: otherUserId, name: otherName, contentId: cid }} />}
       </div>
 
       {loadError && (
@@ -331,8 +336,16 @@ export default function DirectMessage() {
         <div ref={bottomRef} />
       </div>
 
+      {blocked && otherUserId && (
+        <div className="bg-white border-t border-surface-border px-4 pt-3 flex items-center gap-3 shrink-0" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+          <p className="flex-1 text-sm text-ink-muted">You blocked {otherName}.</p>
+          <button onClick={() => setUnblocking(true)} className="h-11 px-4 rounded-xl border border-surface-border text-sm font-bold text-primary">Unblock</button>
+        </div>
+      )}
+      {unblocking && otherUserId && <SafetySheet target={{ type: 'person', userId: otherUserId, name: otherName }} start="block" onClose={() => setUnblocking(false)} />}
+
       {/* Input bar */}
-      {!dbMissing && (
+      {!dbMissing && !blocked && (
         <div className="bg-white border-t border-surface-border px-3 pt-2.5 shrink-0" style={{ paddingBottom: 'max(0.6rem, env(safe-area-inset-bottom))' }}>
           {listening && (
             <div className="flex items-center gap-2 mb-2 px-4 py-2 bg-danger/5 border border-danger/20 rounded-2xl">

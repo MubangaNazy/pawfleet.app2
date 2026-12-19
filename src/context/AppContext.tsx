@@ -13,6 +13,7 @@ import { OFFLINE_MESSAGE, isNetworkFailure, sessionState, withTimeout as guardTi
 import { shrinkDataUrl } from '../lib/image';
 import type { User as AuthUser } from '@supabase/supabase-js';
 import { noWalkerDue, noWalkerMessage, NO_WALKER_LINE } from '../lib/noWalker';
+import { loadBlocks, onBlocksChange, SAFETY_PHONE } from '../lib/safety';
 
 // Fire-and-forget transactional email. Never awaited by a caller — an email hiccup must never block
 // approving a walker, rejecting one, or finishing sign-up.
@@ -281,6 +282,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Keep a ref so realtime callbacks can access current user without stale closure
   const currentUserRef = React.useRef(currentUser);
   useEffect(() => { currentUserRef.current = currentUser; }, [currentUser]);
+
+  // People I blocked. A new users array makes every provider list work itself out again.
+  useEffect(() => { loadBlocks(currentUser?.id); }, [currentUser?.id]);
+  useEffect(() => onBlocksChange(() => setData(prev => ({ ...prev, users: [...prev.users] }))), []);
 
   // ── FCM push token registration ──────────────────────────
   useEffect(() => {
@@ -1032,6 +1037,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const friendlyDbError = (error: { code?: string; message?: string }): string => {
     if (error.code === '23503') return "Your account or your dog's profile is not fully saved yet. Please log out, log back in and try again.";
+    if (/PF_BLOCKED/.test(error.message || '')) return "You can't book this person. Please choose someone else.";
+    if (/PF_RESTRICTED_PROVIDER/.test(error.message || '')) return "This provider isn't taking bookings right now. Please choose someone else.";
+    if (/PF_RESTRICTED_SELF/.test(error.message || '')) return `Your account can't make bookings right now. Please call or WhatsApp us on ${SAFETY_PHONE}.`;
     if (error.code === '42501') return 'You do not have permission to do that. Please log in again.';
     if (error.code === 'timeout' || isNetworkFailure(error.message)) return OFFLINE_MESSAGE;
     if (/lock .* stole it|lock .* timed out/i.test(error.message || '')) return 'That took a moment too long. Please try again.';
@@ -1279,7 +1287,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       .eq('id', walkId).or(`walker_id.is.null,walker_id.eq.${walkerId}`).select('id')
       .then(({ data: rows, error }) => {
         if (error) console.error('assignWalker:', error);
-        else loadData(); // lost the race: reload the truth; won it: the owner's phone is now visible to me
+        loadData(); // refused or lost the race: reload the truth; won it: the owner's phone is now visible to me
       });
     const dog = walk ? data.dogs.find(d => d.id === walk.dogId) : null;
     // Notify walker

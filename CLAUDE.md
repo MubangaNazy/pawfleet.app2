@@ -200,6 +200,12 @@ See `docs/REALIGNMENT.md` for the diagnosis, system map and two-phone test.
 - `20261209_per_person_access.sql` (one transaction): walks readable by owner / walker on it / vet named by `VetId:` / admins, plus open jobs (pending, no walker) for role walker; payments by the walker, the walk's owner, admins; notifications only your own (anyone may insert); walker_stats read all, write self; dogs + health_logs read all, write owner; community posts read all, only author edits (`trg_posts_guard`: others may change likes/liked_by/comments only). Trigger `trg_walks_guard`: non-owners can't change owner_id / price / walker_earning or assign a third person; nobody but admin/server sets `paid_at` (owners' screens now `refreshData()` after paying).
 - Users: rows readable, but `phone, email, password, nrc, nrc_image_url, applications, fcm_token, referred_by_admin_id` are not directly selectable. App reads people via RPC `pf_people()` (email/ID only for self + admins; phone also for vets/shops and anyone you share a booking or shop order with) and own row via `pf_me()`, both with a fallback to `select('*')` for before the SQL is run (`fetchPeople` / `fetchOwnRow` in AppContext). Never add `.select()` after a users insert/upsert again (RETURNING needs the hidden columns). Ratings/completed counts on provider cards: `pf_provider_ratings()` via `src/lib/providerRatings.ts`.
 
+## Reports, blocks, restrictions; no subscriptions in the Android app (2026-12-19)
+- `20261219_reports_and_blocks.sql`: `user_blocks`, `user_reports` (admins only; a trigger copies the real messages/post as evidence), `user_restrictions` (admin: no messages, posts, bookings or new jobs). Enforced with **restrictive** policies + `trg_walks_safety` (errors `PF_BLOCKED`, `PF_RESTRICTED_SELF`, `PF_RESTRICTED_PROVIDER`). Booking chat stays open while the booking is assigned/active, even when blocked.
+- App: `src/lib/safety.ts`, `components/safety/` (`SafetyButton` opens the one `SafetyHost` sheet in App.tsx, so blocking an author can't unmount the confirmation), `/admin/reports`. `isApproved()` in `providers.ts` is false for people I blocked, so provider lists skip them. `api/send-notification.js` applies the same rule to pushes.
+- Safety line is +260 574 800 304 (same as the privacy policy). The old report/block forms, safety number and privacy switches were fake and are gone.
+- `SubscriptionBanner` returns null in the native app (Google Play billing rules; don't link to the website payment either). Website unchanged.
+
 ## Pending / Known Issues
 - [ ] iOS: needs a Mac + an **active** Apple Developer account ($99/yr) before `npx cap add ios` + Xcode work can start
 - [ ] WhatsApp OTP: needs the owner to set up a WhatsApp Business API account first
@@ -232,6 +238,7 @@ Source of truth is `supabase/migrations/*.sql`, run manually in the Supabase SQL
 - `20261207_vet_no_double_booking.sql` — one booking per vet per time slot (trigger)
 - `20261208_lock_anonymous_access.sql` — no data access without login; `pf_public_stats()` for the landing page
 - `20261209_per_person_access.sql` — per-person rules (walks, payments, notifications, stats, pets, community) + private user columns; `pf_people()`, `pf_me()`, `pf_provider_ratings()`
+- `20261219_reports_and_blocks.sql` — reports, blocks, account restrictions
 
 When adding a new one: write the file, tell the owner the exact SQL to paste into the SQL Editor, and don't assume it's applied until they confirm (there's no automated way to run it from here).
 
@@ -299,5 +306,5 @@ CLAUDE.md                    ← this file
 - [ ] New/changed `supabase/migrations/*.sql`? Tell the owner the exact SQL to run — don't assume it's applied
 - [ ] `git add <files> && git commit -m "..."` (end message with the required Co-Authored-By line)
 - [ ] `git push origin main`
-- [ ] `vercel --prod --yes`
+- [ ] `vercel --prod --yes` (GitHub pushes do **not** reach the live project)
 - [ ] Verify live at https://www.pawfleetapp.com
